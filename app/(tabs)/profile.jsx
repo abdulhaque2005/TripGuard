@@ -1,0 +1,153 @@
+import { View, Text, ScrollView, Pressable, Switch, Alert, StyleSheet } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { router } from "expo-router";
+import { useTheme } from "../../context/ThemeContext";
+import { useAuth } from "../../context/AuthContext";
+import ConfirmationModal from "../../components/ConfirmationModal";
+import { useState } from "react";
+
+export default function Profile() {
+    const { colors, isDark, toggleTheme } = useTheme();
+    const { user, logout } = useAuth();
+    const [logoutModal, setLogoutModal] = useState(false);
+
+    const handleLogout = () => {
+        setLogoutModal(false);
+        logout();
+    };
+
+    const menuItems = [
+        { icon: "airplane", label: "My Trips", route: "/(tabs)/trips", color: colors.primary },
+        { icon: "alert-circle", label: "My Incidents", route: "/(tabs)/incidents", color: colors.accent },
+        { icon: "people", label: "Emergency Contacts", route: "/(tabs)/contacts", color: colors.success },
+        { icon: "document-text", label: "Document Vault", route: "/documents", color: "#7C4DFF" },
+        { icon: "map", label: "Live Map", route: "/(tabs)/map", color: "#00BCD4" },
+    ];
+
+    return (
+        <SafeAreaView style={[styles.safe, { backgroundColor: colors.bg }]}>
+            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
+                <Text style={[styles.pageTitle, { color: colors.text }]}>Profile</Text>
+
+                <View style={[styles.profileCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                    <View style={[styles.avatar, { backgroundColor: colors.primary + "20" }]}>
+                        <Text style={[styles.avatarText, { color: colors.primary }]}>
+                            {user?.name?.charAt(0)?.toUpperCase() || "T"}
+                        </Text>
+                    </View>
+                    <Text style={[styles.userName, { color: colors.text }]}>{user?.name || "Traveller"}</Text>
+                    <Text style={[styles.userEmail, { color: colors.textSecondary }]}>{user?.email || ""}</Text>
+                    <View style={[styles.memberBadge, { backgroundColor: colors.primary + "15" }]}>
+                        <Ionicons name="shield-checkmark" size={14} color={colors.primary} />
+                        <Text style={[styles.memberText, { color: colors.primary }]}>TRIPGUARD MEMBER</Text>
+                    </View>
+                </View>
+
+                <View style={[styles.themeCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                    <View style={styles.themeRow}>
+                        <Ionicons name={isDark ? "moon" : "sunny"} size={20} color={colors.primary} />
+                        <Text style={[styles.themeLabel, { color: colors.text }]}>
+                            {isDark ? "Dark Mode" : "Light Mode"}
+                        </Text>
+                        <Switch
+                            value={isDark}
+                            onValueChange={toggleTheme}
+                            trackColor={{ false: colors.border, true: colors.primary + "60" }}
+                            thumbColor={isDark ? colors.primary : "#CCC"}
+                        />
+                    </View>
+                </View>
+
+                <View style={[styles.menuCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                    {menuItems.map((item, i) => (
+                        <Pressable
+                            key={i}
+                            onPress={() => router.push(item.route)}
+                            style={({ pressed }) => [
+                                styles.menuItem,
+                                i < menuItems.length - 1 && { borderBottomColor: colors.border, borderBottomWidth: 1 },
+                                { opacity: pressed ? 0.7 : 1 },
+                            ]}
+                        >
+                            <View style={[styles.menuIcon, { backgroundColor: item.color + "20" }]}>
+                                <Ionicons name={item.icon} size={18} color={item.color} />
+                            </View>
+                            <Text style={[styles.menuLabel, { color: colors.text }]}>{item.label}</Text>
+                            <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+                        </Pressable>
+                    ))}
+                </View>
+
+                <Pressable
+                    onPress={() => setLogoutModal(true)}
+                    style={[styles.logoutBtn, { backgroundColor: colors.danger + "10", borderColor: colors.danger + "30" }]}
+                >
+                    <Ionicons name="log-out-outline" size={20} color={colors.danger} />
+                    <Text style={[styles.logoutText, { color: colors.danger }]}>Logout</Text>
+                </Pressable>
+
+                <Text style={[styles.footer, { color: colors.textMuted }]}>
+                    TripGuard v1.0.0{"\n"}by Abdul Haque
+                </Text>
+            </ScrollView>
+
+            <ConfirmationModal
+                visible={logoutModal}
+                title="Logout"
+                message="Are you sure you want to logout?"
+                onConfirm={handleLogout}
+                onCancel={() => setLogoutModal(false)}
+                confirmText="Logout"
+                danger
+            />
+        </SafeAreaView>
+    );
+}
+
+const styles = StyleSheet.create({
+    safe: { flex: 1 },
+    scroll: { padding: 20, paddingBottom: 40 },
+    pageTitle: { fontSize: 24, fontWeight: "800", marginBottom: 20 },
+    profileCard: {
+        borderRadius: 20, padding: 24, alignItems: "center",
+        borderWidth: 1, marginBottom: 16,
+    },
+    avatar: {
+        width: 80, height: 80, borderRadius: 40,
+        alignItems: "center", justifyContent: "center", marginBottom: 14,
+    },
+    avatarText: { fontSize: 32, fontWeight: "800" },
+    userName: { fontSize: 22, fontWeight: "700" },
+    userEmail: { fontSize: 14, marginTop: 4 },
+    memberBadge: {
+        flexDirection: "row", alignItems: "center",
+        paddingHorizontal: 12, paddingVertical: 6,
+        borderRadius: 16, marginTop: 14,
+    },
+    memberText: { fontSize: 11, fontWeight: "700", letterSpacing: 0.5, marginLeft: 6 },
+    themeCard: {
+        borderRadius: 16, padding: 16, borderWidth: 1, marginBottom: 16,
+    },
+    themeRow: {
+        flexDirection: "row", alignItems: "center", justifyContent: "space-between",
+    },
+    themeLabel: { flex: 1, fontSize: 15, fontWeight: "600", marginLeft: 12 },
+    menuCard: {
+        borderRadius: 16, borderWidth: 1, overflow: "hidden", marginBottom: 20,
+    },
+    menuItem: {
+        flexDirection: "row", alignItems: "center", padding: 16,
+    },
+    menuIcon: {
+        width: 36, height: 36, borderRadius: 10,
+        alignItems: "center", justifyContent: "center",
+    },
+    menuLabel: { flex: 1, fontSize: 15, fontWeight: "500", marginLeft: 12 },
+    logoutBtn: {
+        flexDirection: "row", alignItems: "center", justifyContent: "center",
+        padding: 16, borderRadius: 14, borderWidth: 1,
+    },
+    logoutText: { fontSize: 16, fontWeight: "700", marginLeft: 8 },
+    footer: { textAlign: "center", fontSize: 12, marginTop: 24, lineHeight: 18 },
+});
