@@ -1,3 +1,5 @@
+import { ClerkProvider, useAuth as useClerkAuth } from "@clerk/expo";
+import { tokenCache } from "../utils/tokenCache";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { ThemeProvider, useTheme } from "../context/ThemeContext";
@@ -7,12 +9,36 @@ import { GreatVibes_400Regular } from "@expo-google-fonts/great-vibes";
 import { PlayfairDisplay_700Bold } from "@expo-google-fonts/playfair-display";
 import * as SplashScreen from "expo-splash-screen";
 import { useEffect } from "react";
+import { useRouter, useSegments } from "expo-router";
+
+const publishableKey = process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY ?? "";
+
+if (!publishableKey) {
+    throw new Error(
+        "Missing EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY in .env.local\nRun: clerk env pull"
+    );
+}
 
 // Keep root layout rendering until fonts are loaded
 SplashScreen.preventAutoHideAsync().catch(() => { });
 
-function RootLayoutInner() {
+function RouteGuard() {
+    const { isSignedIn, isLoaded } = useClerkAuth();
     const { isDark, colors } = useTheme();
+    const segments = useSegments();
+    const router = useRouter();
+
+    useEffect(() => {
+        if (!isLoaded) return;
+
+        const inAuthGroup = segments[0] === "(auth)";
+
+        if (!isSignedIn && !inAuthGroup) {
+            router.replace("/login");
+        } else if (isSignedIn && inAuthGroup) {
+            router.replace("/(tabs)");
+        }
+    }, [isSignedIn, isLoaded, segments]);
 
     return (
         <>
@@ -29,7 +55,6 @@ function RootLayoutInner() {
                 <Stack.Screen name="trip/[id]" options={{ headerShown: false }} />
                 <Stack.Screen name="incident/[id]" options={{ headerShown: false }} />
                 <Stack.Screen name="camera" options={{ headerShown: false, animation: "slide_from_bottom" }} />
-                <Stack.Screen name="emergency" options={{ headerShown: false, animation: "slide_from_bottom" }} />
                 <Stack.Screen name="documents" options={{ headerShown: false }} />
             </Stack>
         </>
@@ -53,10 +78,12 @@ export default function RootLayout() {
     }
 
     return (
-        <ThemeProvider>
-            <AuthProvider>
-                <RootLayoutInner />
-            </AuthProvider>
-        </ThemeProvider>
+        <ClerkProvider publishableKey={publishableKey} tokenCache={tokenCache}>
+            <ThemeProvider>
+                <AuthProvider>
+                    <RouteGuard />
+                </AuthProvider>
+            </ThemeProvider>
+        </ClerkProvider>
     );
 }

@@ -4,6 +4,8 @@ import { useLocalSearchParams, router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
 import MapView, { Marker } from "react-native-maps";
+import * as Print from "expo-print";
+import * as Sharing from "expo-sharing";
 import { useTheme } from "../../context/ThemeContext";
 import { getRequest, putRequest, deleteRequest } from "../../services/api";
 import useLocation from "../../hooks/useLocation";
@@ -69,6 +71,86 @@ export default function TripDetail() {
         });
     };
 
+    const generateTripPDF = async () => {
+        try {
+            const incidentsHtml = incidents.length > 0
+                ? `<div class="card">
+                    <div class="section-title">Trip Incidents (${incidents.length})</div>
+                    ${incidents.map((inc, i) => `
+                        <div style="margin-bottom: 16px; padding: 14px; background: #fafafa; border-radius: 8px; border-left: 4px solid ${inc.severity === 'high' ? '#DC2626' : inc.severity === 'medium' ? '#F59E0B' : '#10B981'};">
+                            <div style="font-weight: 700; font-size: 16px; margin-bottom: 6px;">${i + 1}. ${inc.title || "Untitled Incident"}</div>
+                            <div class="row"><b>Type:</b> <span class="val">${inc.type || "General"}</span></div>
+                            <div class="row"><b>Severity:</b> <span class="val" style="color: ${inc.severity === 'high' ? '#DC2626' : inc.severity === 'medium' ? '#F59E0B' : '#10B981'}">${(inc.severity || "low").toUpperCase()}</span></div>
+                            <div class="row"><b>Date:</b> <span class="val">${formatDate(inc.createdAt) || "N/A"}</span></div>
+                            ${inc.description ? `<div style="margin-top: 8px; font-size: 14px; color: #555; line-height: 1.5;">${inc.description}</div>` : ""}
+                            ${inc.location ? `<div class="row"><b>Location:</b> <span class="val">${inc.location}</span></div>` : ""}
+                        </div>
+                    `).join("")}
+                </div>`
+                : "";
+
+            const htmlContent = `
+                <html>
+                    <head>
+                        <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no" />
+                        <style>
+                            body { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; padding: 20px; color: #222; }
+                            h1 { color: #DC2626; text-align: center; margin-bottom: 8px; font-size: 32px; }
+                            .subtitle { text-align: center; color: #888; font-size: 13px; margin-bottom: 30px; }
+                            .card { border: 1px solid #e0e0e0; padding: 25px; border-radius: 12px; margin-bottom: 25px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); }
+                            .row { display: flex; justify-content: space-between; margin-bottom: 12px; font-size: 16px; border-bottom: 1px dotted #f0f0f0; padding-bottom: 8px; }
+                            .row:last-child { border-bottom: none; }
+                            .section-title { font-size: 20px; font-weight: bold; margin-bottom: 20px; color: #EF4444; text-transform: uppercase; letter-spacing: 1px; }
+                            .val { font-weight: 600; color: #000; }
+                        </style>
+                    </head>
+                    <body>
+                        <h1>TripGuard Travel Itinerary</h1>
+                        <p class="subtitle">Generated on ${new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" })}</p>
+                        
+                        <div class="card">
+                            <div class="section-title">Trip Information</div>
+                            <div class="row"><b>Title:</b> <span class="val">${trip.title}</span></div>
+                            <div class="row"><b>Origin:</b> <span class="val">${trip.origin || "Unknown"}</span></div>
+                            <div class="row"><b>Destination:</b> <span class="val">${trip.destination}</span></div>
+                            <div class="row"><b>Status:</b> <span class="val" style="color: ${trip.status === 'active' ? '#2eaa65' : '#888'}">${trip.status.toUpperCase()}</span></div>
+                            <div class="row"><b>Allocated Budget:</b> <span class="val">₹${trip.budget || 0}</span></div>
+                            <div class="row"><b>Start Date:</b> <span class="val">${formatDate(trip.startDate) || "TBD"}</span></div>
+                            <div class="row"><b>End Date:</b> <span class="val">${formatDate(trip.endDate) || "TBD"}</span></div>
+                        </div>
+
+                        ${trip.description ? `
+                        <div class="card">
+                            <div class="section-title">Description / Travel Notes</div>
+                            <p style="font-size: 16px; line-height: 1.6; color: #444;">${trip.description}</p>
+                        </div>` : ""}
+
+                        <div class="card">
+                            <div class="section-title">Linked Emergency Contacts</div>
+                            ${trip.trustedPersons && trip.trustedPersons.length > 0 ?
+                    trip.trustedPersons.map((p) => `<div class="row"><b>${p.name}:</b> <span class="val">${p.phone} ${p.email ? ` | ${p.email}` : ''}</span></div>`).join("")
+                    : "<p style='color: #888;'>No emergency contacts explicitly linked to this trip.</p>"}
+                        </div>
+
+                        ${incidentsHtml}
+
+                        <p style="text-align: center; font-size: 12px; color: #aaa; margin-top: 40px;">Document Generated Securely by TripGuard Application</p>
+                    </body>
+                </html>
+            `;
+            const { uri } = await Print.printToFileAsync({ html: htmlContent, base64: false });
+
+            if (await Sharing.isAvailableAsync()) {
+                await Sharing.shareAsync(uri, { UTI: '.pdf', mimeType: 'application/pdf', dialogTitle: 'Download Trip Plan' });
+            } else {
+                Alert.alert("Error", "Sharing is not available on this device");
+            }
+        } catch (err) {
+            console.log(err);
+            Alert.alert("PDF Error", "Could not generate or share PDF.");
+        }
+    };
+
     if (loading) return <Loader />;
     if (error) return <ErrorState message={error} onRetry={fetchTrip} />;
     if (!trip) return <ErrorState message="Trip not found" />;
@@ -80,32 +162,75 @@ export default function TripDetail() {
                     <Ionicons name="arrow-back" size={20} color={colors.text} />
                 </Pressable>
                 <Text style={[styles.headerTitle, { color: colors.text }]}>Trip Details</Text>
-                <Pressable onPress={() => setDeleteModal(true)} style={[styles.backBtn, { backgroundColor: colors.danger + "15" }]}>
-                    <Ionicons name="trash" size={18} color={colors.danger} />
-                </Pressable>
+
+                <View style={{ flexDirection: "row", gap: 10 }}>
+                    <Pressable onPress={generateTripPDF} style={[styles.backBtn, { backgroundColor: colors.primary + "15" }]}>
+                        <Ionicons name="document-text-outline" size={18} color={colors.primary} />
+                    </Pressable>
+                    <Pressable onPress={() => setDeleteModal(true)} style={[styles.backBtn, { backgroundColor: colors.danger + "15" }]}>
+                        <Ionicons name="trash" size={18} color={colors.danger} />
+                    </Pressable>
+                </View>
             </View>
 
             <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
-                <View style={[styles.titleCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                <View style={[styles.titleCard, { backgroundColor: colors.card, borderColor: colors.border, elevation: 3, shadowColor: colors.text, shadowOpacity: 0.05, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } }]}>
                     <View style={styles.titleRow}>
-                        <View style={{ flex: 1 }}>
-                            <Text style={[styles.tripTitle, { color: colors.text }]}>{trip.title}</Text>
-                            <View style={styles.destRow}>
-                                <Ionicons name="location" size={14} color={colors.textSecondary} />
-                                <Text style={[styles.destText, { color: colors.textSecondary }]}>{trip.destination}</Text>
-                            </View>
-                        </View>
+                        <Text style={[styles.tripTitle, { color: colors.text }]} numberOfLines={2}>
+                            {trip.title}
+                        </Text>
                         <StatusBadge status={trip.status} />
                     </View>
+
+                    <View style={styles.routeContainer}>
+                        <View style={styles.routePoint}>
+                            <View style={[styles.iconWrapper, { backgroundColor: colors.primary + "15" }]}>
+                                <Ionicons name="location-outline" size={18} color={colors.primary} />
+                            </View>
+                            <Text style={[styles.routeText, { color: colors.textSecondary }]}>
+                                {trip.origin || "Origin"}
+                            </Text>
+                        </View>
+
+                        <View style={styles.routeDivider}>
+                            <View style={[styles.dashLine, { backgroundColor: colors.border }]} />
+                            <Ionicons name="airplane" size={18} color={colors.primary} style={styles.planeIcon} />
+                            <View style={[styles.dashLine, { backgroundColor: colors.border }]} />
+                        </View>
+
+                        <View style={styles.routePoint}>
+                            <View style={[styles.iconWrapper, { backgroundColor: colors.primary + "15" }]}>
+                                <Ionicons name="location" size={18} color={colors.primary} />
+                            </View>
+                            <Text style={[styles.routeText, { color: colors.textSecondary }]}>
+                                {trip.destination}
+                            </Text>
+                        </View>
+                    </View>
+
+                    {trip.budget > 0 && (
+                        <View style={[styles.budgetBox, { backgroundColor: "#2eaa6515" }]}>
+                            <Ionicons name="wallet-outline" size={18} color="#2eaa65" />
+                            <Text style={[styles.budgetText, { color: "#2eaa65" }]}>Total Budget: ₹{trip.budget}</Text>
+                        </View>
+                    )}
+
+                    {trip.inviteCode && (
+                        <View style={[styles.budgetBox, { backgroundColor: colors.primary + "15" }]}>
+                            <Ionicons name="people-outline" size={18} color={colors.primary} />
+                            <Text selectable style={[styles.budgetText, { color: colors.primary, fontSize: 18, letterSpacing: 1 }]}>{trip.inviteCode}</Text>
+                        </View>
+                    )}
+
                     <View style={[styles.divider, { backgroundColor: colors.border }]} />
                     <View style={styles.dateRow}>
                         <View style={styles.dateItem}>
-                            <Text style={[styles.dateLabel, { color: colors.textMuted }]}>Start</Text>
-                            <Text style={[styles.dateVal, { color: colors.text }]}>{formatDate(trip.startDate)}</Text>
+                            <Text style={[styles.dateLabel, { color: colors.textMuted }]}>Start date</Text>
+                            <Text style={[styles.dateVal, { color: colors.text }]}>{formatDate(trip.startDate) || "TBD"}</Text>
                         </View>
                         <View style={styles.dateItem}>
-                            <Text style={[styles.dateLabel, { color: colors.textMuted }]}>End</Text>
-                            <Text style={[styles.dateVal, { color: colors.text }]}>{formatDate(trip.endDate)}</Text>
+                            <Text style={[styles.dateLabel, { color: colors.textMuted }]}>End date</Text>
+                            <Text style={[styles.dateVal, { color: colors.text }]}>{formatDate(trip.endDate) || "TBD"}</Text>
                         </View>
                     </View>
                     {trip.description ? (
@@ -198,24 +323,27 @@ const styles = StyleSheet.create({
     titleCard: {
         borderRadius: 18, padding: 20, borderWidth: 1, marginBottom: 16,
     },
-    titleRow: { flexDirection: "row", alignItems: "flex-start" },
-    tripTitle: { fontSize: 22, fontWeight: "800", marginBottom: 4 },
-    destRow: { flexDirection: "row", alignItems: "center" },
-    destText: { fontSize: 14, marginLeft: 4 },
-    divider: { height: 1, marginVertical: 14 },
-    dateRow: { flexDirection: "row", justifyContent: "space-between" },
-    dateItem: {},
-    dateLabel: { fontSize: 12, fontWeight: "600", marginBottom: 2 },
-    dateVal: { fontSize: 14, fontWeight: "600" },
-    desc: { fontSize: 14, lineHeight: 20 },
-    mapCard: {
-        borderRadius: 16, overflow: "hidden", borderWidth: 1, marginBottom: 16,
-    },
-    miniMap: { width: "100%", height: 180 },
-    mapInfo: {
-        flexDirection: "row", alignItems: "center", padding: 12,
-    },
-    mapInfoText: { fontSize: 13, marginLeft: 8, flex: 1 },
-    actionRow: { flexDirection: "row", marginBottom: 24 },
-    sectionTitle: { fontSize: 18, fontWeight: "700", marginBottom: 14 },
+    titleRow: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 16 },
+    tripTitle: { fontSize: 22, fontWeight: "800", flex: 1, marginRight: 12 },
+    routeContainer: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 20 },
+    routePoint: { flex: 1, alignItems: "center" },
+    iconWrapper: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", marginBottom: 10 },
+    routeText: { fontSize: 15, fontWeight: "600", textAlign: "center" },
+    routeDivider: { flexDirection: "row", alignItems: "center", paddingHorizontal: 10, width: 90 },
+    dashLine: { flex: 1, height: 1.5, opacity: 0.6 },
+    planeIcon: { marginHorizontal: 6 },
+    budgetBox: { flexDirection: "row", alignItems: "center", justifyContent: "center", paddingVertical: 12, borderRadius: 12, marginBottom: 16 },
+    budgetText: { fontSize: 16, fontWeight: "700", marginLeft: 8 },
+    divider: { height: 1, marginVertical: 18, opacity: 0.5 },
+    dateRow: { flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 10 },
+    dateItem: { alignItems: "center" },
+    dateLabel: { fontSize: 13, fontWeight: "600", marginBottom: 4, textTransform: "uppercase" },
+    dateVal: { fontSize: 15, fontWeight: "700" },
+    desc: { fontSize: 15, lineHeight: 22, marginTop: 4 },
+    mapCard: { borderRadius: 20, overflow: "hidden", borderWidth: 1, marginBottom: 20, elevation: 2, shadowOpacity: 0.05, shadowRadius: 8, shadowOffset: { width: 0, height: 2 } },
+    miniMap: { width: "100%", height: 200 },
+    mapInfo: { flexDirection: "row", alignItems: "center", padding: 16 },
+    mapInfoText: { fontSize: 14, fontWeight: "500", marginLeft: 10, flex: 1 },
+    actionRow: { flexDirection: "row", gap: 12, marginBottom: 30 },
+    sectionTitle: { fontSize: 20, fontWeight: "800", marginBottom: 16, letterSpacing: -0.5 },
 });

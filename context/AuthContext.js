@@ -1,50 +1,52 @@
-import { createContext, useContext, useState, useEffect } from "react";
-import * as SecureStore from "expo-secure-store";
-import { router } from "expo-router";
+import { createContext, useContext, useEffect } from "react";
+import { useUser, useAuth as useClerkAuth } from "@clerk/expo";
+import { setClerkTokenGetter } from "../services/api";
 
 const AuthContext = createContext();
 
 export function AuthProvider({ children }) {
-    const [user, setUser] = useState(null);
-    const [token, setToken] = useState(null);
-    const [loading, setLoading] = useState(true);
+    const { user: clerkUser, isLoaded: userLoaded } = useUser();
+    const { isSignedIn, signOut, isLoaded: authLoaded, getToken } = useClerkAuth();
 
+    const loading = !userLoaded || !authLoaded;
+
+    // Wire Clerk's getToken to the API service for authenticated requests
     useEffect(() => {
-        loadUser();
-    }, []);
+        if (isSignedIn && getToken) {
+            setClerkTokenGetter(getToken);
+        } else {
+            setClerkTokenGetter(null);
+        }
+    }, [isSignedIn, getToken]);
 
-    const loadUser = async () => {
+    // Build a user object compatible with the rest of the app
+    const user = isSignedIn && clerkUser
+        ? {
+            _id: clerkUser.id,
+            name: clerkUser.fullName || clerkUser.firstName || "Traveller",
+            email: clerkUser.primaryEmailAddress?.emailAddress || "",
+            avatar: clerkUser.imageUrl || "",
+        }
+        : null;
+
+    // Token getter for API calls (returns Clerk session JWT)
+    const token = isSignedIn ? "clerk-managed" : null;
+
+    const logout = async () => {
         try {
-            const savedToken = await SecureStore.getItemAsync("token");
-            const savedUser = await SecureStore.getItemAsync("user");
-            if (savedToken && savedUser) {
-                setToken(savedToken);
-                setUser(JSON.parse(savedUser));
-            }
+            await signOut();
         } catch (err) {
-            console.log("Error loading user:", err);
-        } finally {
-            setLoading(false);
+            console.log("Logout error:", err);
         }
     };
 
-    const login = async (userData, authToken) => {
-        setUser(userData);
-        setToken(authToken);
-        await SecureStore.setItemAsync("token", authToken);
-        await SecureStore.setItemAsync("user", JSON.stringify(userData));
-    };
-
-    const logout = async () => {
-        setUser(null);
-        setToken(null);
-        await SecureStore.deleteItemAsync("token");
-        await SecureStore.deleteItemAsync("user");
-        router.replace("/login");
+    // login is no longer needed (Clerk handles it via useSignIn), but kept for backward compat
+    const login = async () => {
+        // No-op: Clerk handles sign-in via useSignIn hook
     };
 
     return (
-        <AuthContext.Provider value={{ user, token, loading, login, logout }}>
+        <AuthContext.Provider value={{ user, token, loading, login, logout, getToken, isSignedIn }}>
             {children}
         </AuthContext.Provider>
     );

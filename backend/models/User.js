@@ -1,6 +1,11 @@
 const mongoose = require("mongoose");
 
 const userSchema = new mongoose.Schema({
+    clerkId: {
+        type: String,
+        required: true,
+        unique: true,
+    },
     name: {
         type: String,
         required: true,
@@ -13,15 +18,15 @@ const userSchema = new mongoose.Schema({
         lowercase: true,
         trim: true,
     },
-    password: {
+    avatar: {
         type: String,
-        required: true,
-        minlength: 6,
+        default: "",
     },
     emergencyContacts: [
         {
             name: String,
             phone: String,
+            email: String,
         },
     ],
     createdAt: {

@@ -1,20 +1,107 @@
-import { View, Text, ScrollView, Pressable, Switch, Alert, StyleSheet } from "react-native";
+import { View, Text, ScrollView, Pressable, Switch, Alert, StyleSheet, Image } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
+import * as ImagePicker from "expo-image-picker";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useTheme } from "../../context/ThemeContext";
 import { useAuth } from "../../context/AuthContext";
+import { useAuth as useClerkAuth } from "@clerk/expo";
+import { uploadMedia, BASE_DOMAIN } from "../../services/api";
 import ConfirmationModal from "../../components/ConfirmationModal";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 
 export default function Profile() {
     const { colors, isDark, toggleTheme } = useTheme();
-    const { user, logout } = useAuth();
+    const { user } = useAuth();
+    const { signOut } = useClerkAuth();
     const [logoutModal, setLogoutModal] = useState(false);
+    const [avatarUri, setAvatarUri] = useState(null);
 
-    const handleLogout = () => {
+    useEffect(() => {
+        const loadAvatar = async () => {
+            const uri = await AsyncStorage.getItem("user_avatar");
+            if (uri) setAvatarUri(uri);
+        };
+        loadAvatar();
+    }, []);
+
+    const uploadImageToServer = async (uri) => {
+        try {
+            const formData = new FormData();
+            const filename = uri.split('/').pop() || "avatar.jpg";
+            const match = /\.(\w+)$/.exec(filename);
+            const type = match ? `image/${match[1]}` : `image/jpeg`;
+
+            formData.append("avatar", {
+                uri,
+                name: filename,
+                type: type,
+            });
+            const res = await uploadMedia("/auth/avatar", formData);
+            const serverUrl = `${BASE_DOMAIN}${res.avatar}`;
+            setAvatarUri(serverUrl);
+            await AsyncStorage.setItem("user_avatar", serverUrl);
+            Alert.alert("Success", "Profile photo synced with Database!");
+        } catch (e) {
+            console.error("Avatar upload error:", e);
+            Alert.alert("Upload Failed", "Could not save photo to Database.");
+        }
+    };
+
+    const handlePickImage = async () => {
+        Alert.alert(
+            "Profile Photo",
+            "Choose a method to set your profile picture",
+            [
+                {
+                    text: "Camera",
+                    onPress: async () => {
+                        const { status } = await ImagePicker.requestCameraPermissionsAsync();
+                        if (status !== "granted") {
+                            Alert.alert("Permission Denied", "Camera permission is required.");
+                            return;
+                        }
+                        const result = await ImagePicker.launchCameraAsync({
+                            allowsEditing: true,
+                            aspect: [1, 1],
+                            quality: 0.5,
+                        });
+                        if (!result.canceled) {
+                            await uploadImageToServer(result.assets[0].uri);
+                        }
+                    }
+                },
+                {
+                    text: "Gallery",
+                    onPress: async () => {
+                        const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+                        if (status !== "granted") {
+                            Alert.alert("Permission Denied", "Gallery permission is required.");
+                            return;
+                        }
+                        const result = await ImagePicker.launchImageLibraryAsync({
+                            allowsEditing: true,
+                            aspect: [1, 1],
+                            quality: 0.5,
+                        });
+                        if (!result.canceled) {
+                            await uploadImageToServer(result.assets[0].uri);
+                        }
+                    }
+                },
+                { text: "Cancel", style: "cancel" }
+            ]
+        );
+    };
+
+    const handleLogout = async () => {
         setLogoutModal(false);
-        logout();
+        try {
+            await signOut();
+        } catch (e) {
+            console.log("Logout error:", e);
+        }
     };
 
     const menuItems = [
@@ -31,11 +118,18 @@ export default function Profile() {
                 <Text style={[styles.pageTitle, { color: colors.text }]}>Profile</Text>
 
                 <View style={[styles.profileCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-                    <View style={[styles.avatar, { backgroundColor: colors.primary + "20" }]}>
-                        <Text style={[styles.avatarText, { color: colors.primary }]}>
-                            {user?.name?.charAt(0)?.toUpperCase() || "T"}
-                        </Text>
-                    </View>
+                    <Pressable onPress={handlePickImage} style={[styles.avatar, { backgroundColor: colors.primary + "20" }]}>
+                        {avatarUri ? (
+                            <Image source={{ uri: avatarUri }} style={styles.avatarImg} />
+                        ) : (
+                            <Text style={[styles.avatarText, { color: colors.primary }]}>
+                                {user?.name?.charAt(0)?.toUpperCase() || "T"}
+                            </Text>
+                        )}
+                        <View style={[styles.editIconBadge, { backgroundColor: colors.primary }]}>
+                            <Ionicons name="camera" size={14} color="#FFF" />
+                        </View>
+                    </Pressable>
                     <Text style={[styles.userName, { color: colors.text }]}>{user?.name || "Traveller"}</Text>
                     <Text style={[styles.userEmail, { color: colors.textSecondary }]}>{user?.email || ""}</Text>
                     <View style={[styles.memberBadge, { backgroundColor: colors.primary + "15" }]}>
@@ -116,6 +210,22 @@ const styles = StyleSheet.create({
     avatar: {
         width: 80, height: 80, borderRadius: 40,
         alignItems: "center", justifyContent: "center", marginBottom: 14,
+        position: "relative",
+    },
+    avatarImg: {
+        width: 80, height: 80, borderRadius: 40,
+    },
+    editIconBadge: {
+        position: "absolute",
+        bottom: 0,
+        right: 0,
+        width: 26,
+        height: 26,
+        borderRadius: 13,
+        alignItems: "center",
+        justifyContent: "center",
+        borderWidth: 2,
+        borderColor: "#FFF",
     },
     avatarText: { fontSize: 32, fontWeight: "800" },
     userName: { fontSize: 22, fontWeight: "700" },

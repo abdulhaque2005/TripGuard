@@ -1,176 +1,294 @@
-import { View, Text, Pressable, ScrollView, Alert, StyleSheet, Image, KeyboardAvoidingView, Platform, Dimensions } from "react-native";
-import { useState } from "react";
+import { View, Text, Pressable, Alert, StyleSheet, ImageBackground, KeyboardAvoidingView, Platform, Dimensions, TextInput } from "react-native";
+import { useState, useCallback, useEffect } from "react";
 import { router, Link } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "../../context/ThemeContext";
-import { useAuth } from "../../context/AuthContext";
-import { postRequest } from "../../services/api";
+import { useSignUp, useAuth } from "@clerk/expo";
+import { LinearGradient } from "expo-linear-gradient";
+import * as WebBrowser from "expo-web-browser";
+import * as Linking from "expo-linking";
+import { useSSO } from "@clerk/expo";
 import Input from "../../components/Input";
 import PrimaryButton from "../../components/PrimaryButton";
+
+// Warm up the android browser
+export const useWarmUpBrowser = () => {
+    useEffect(() => {
+        void WebBrowser.warmUpAsync();
+        return () => {
+            void WebBrowser.coolDownAsync();
+        };
+    }, []);
+};
+
+WebBrowser.maybeCompleteAuthSession();
 
 const { width, height } = Dimensions.get("window");
 
 export default function Register() {
+    useWarmUpBrowser();
     const { colors, isDark } = useTheme();
-    const { login } = useAuth();
+    const { signUp, setActive, isLoaded } = useSignUp();
+    const { isSignedIn } = useAuth();
+    const { startSSOFlow } = useSSO();
     const [name, setName] = useState("");
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
     const [loading, setLoading] = useState(false);
+    const [pendingVerification, setPendingVerification] = useState(false);
+    const [code, setCode] = useState("");
+
+    // If already signed in, redirect
+    useEffect(() => {
+        if (isSignedIn) {
+            router.replace("/(tabs)");
+        }
+    }, [isSignedIn]);
 
     const handleRegister = async () => {
+        if (!isLoaded) return;
+
         if (!name || !email || !password) {
             Alert.alert("Error", "Please fill all fields");
             return;
         }
 
+        if (password.length < 8) {
+            Alert.alert("Error", "Password must be at least 8 characters");
+            return;
+        }
+
         setLoading(true);
         try {
-            const data = await postRequest("/auth/register", { name, email, password });
-            await login(data.user, data.token);
-            router.replace("/(tabs)");
+            await signUp.create({
+                emailAddress: email,
+                password,
+                firstName: name.split(" ")[0],
+                lastName: name.split(" ").slice(1).join(" ") || undefined,
+            });
+
+            // Send email verification code
+            await signUp.prepareEmailAddressVerification({ strategy: "email_code" });
+            setPendingVerification(true);
         } catch (err) {
-            Alert.alert("Registration Failed", err.message || "Something went wrong");
+            const errorMessage = err.errors?.[0]?.longMessage || err.errors?.[0]?.message || "Something went wrong";
+            Alert.alert("Registration Failed", errorMessage);
         } finally {
             setLoading(false);
         }
     };
+
+    const handleVerifyEmail = async () => {
+        if (!isLoaded) return;
+
+        setLoading(true);
+        try {
+            const result = await signUp.attemptEmailAddressVerification({
+                code,
+            });
+
+            if (result.status === "complete") {
+                await setActive({ session: result.createdSessionId });
+                router.replace("/(tabs)");
+            } else {
+                Alert.alert("Verification Incomplete", "Please try again.");
+            }
+        } catch (err) {
+            const errorMessage = err.errors?.[0]?.longMessage || err.errors?.[0]?.message || "Invalid verification code";
+            Alert.alert("Verification Failed", errorMessage);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const handleGoogleSignUp = useCallback(async () => {
+        try {
+            const redirectUrl = Linking.createURL("/(tabs)", { scheme: "tripguard" });
+            const { createdSessionId, setActive: setSSOActive } = await startSSOFlow({
+                strategy: "oauth_google",
+                redirectUrl,
+            });
+
+            if (createdSessionId) {
+                await setSSOActive({ session: createdSessionId });
+                router.replace("/(tabs)");
+            }
+        } catch (err) {
+            console.error("OAuth error", err);
+            Alert.alert("Google Sign Up Failed", "Make sure you have enabled Google SSO in Clerk Dashboard.");
+        }
+    }, [startSSOFlow]);
+
+    // Verification Code Screen
+    if (pendingVerification) {
+        return (
+            <KeyboardAvoidingView
+                style={{ flex: 1, backgroundColor: colors.bg }}
+                behavior={Platform.OS === "ios" ? "padding" : "height"}
+            >
+                <View style={[styles.verifyContainer, { backgroundColor: colors.bg }]}>
+                    <View style={[styles.verifyIcon, { backgroundColor: colors.primary + "15" }]}>
+                        <Ionicons name="mail-open-outline" size={48} color={colors.primary} />
+                    </View>
+                    <Text style={[styles.verifyTitle, { color: colors.text }]}>Verify Your Email</Text>
+                    <Text style={[styles.verifySubtitle, { color: colors.textSecondary }]}>
+                        We've sent a verification code to{"\n"}
+                        <Text style={{ color: colors.primary, fontWeight: "600" }}>{email}</Text>
+                    </Text>
+
+                    <View style={[styles.codeInputWrapper, { backgroundColor: colors.inputBg, borderColor: colors.border }]}>
+                        <TextInput
+                            value={code}
+                            onChangeText={setCode}
+                            placeholder="Enter 6-digit code"
+                            placeholderTextColor={colors.textMuted}
+                            keyboardType="number-pad"
+                            maxLength={6}
+                            style={[styles.codeInput, { color: colors.text }]}
+                        />
+                    </View>
+
+                    <PrimaryButton title="Verify Email" onPress={handleVerifyEmail} loading={loading} style={{ marginTop: 16 }} />
+
+                    <Pressable
+                        onPress={() => setPendingVerification(false)}
+                        style={styles.backLink}
+                    >
+                        <Ionicons name="arrow-back" size={16} color={colors.textSecondary} />
+                        <Text style={[styles.backLinkText, { color: colors.textSecondary }]}>Back to registration</Text>
+                    </Pressable>
+                </View>
+            </KeyboardAvoidingView>
+        );
+    }
 
     return (
         <KeyboardAvoidingView
             style={{ flex: 1, backgroundColor: colors.bg }}
             behavior={Platform.OS === "ios" ? "padding" : "height"}
         >
-            <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-                {/* Hero Header Section */}
-                <View style={styles.heroSection}>
-                    <Image
-                        source={{ uri: "https://images.unsplash.com/photo-1469854523086-cc02fe5d8800?q=80&w=2021&auto=format&fit=crop" }}
-                        style={styles.heroImage}
-                    />
-                    <View style={styles.heroOverlay}>
+            <ImageBackground
+                source={{ uri: "https://images.unsplash.com/photo-1469854523086-cc02fe5d8800?q=80&w=2000&auto=format&fit=crop" }}
+                style={styles.backgroundImage}
+            >
+                <LinearGradient
+                    colors={isDark ? ["rgba(0,0,0,0.1)", "rgba(10,10,10,0.9)", "#000"] : ["rgba(255,255,255,0.1)", "rgba(255,255,255,0.95)", colors.bg]}
+                    style={StyleSheet.absoluteFill}
+                />
+
+                <View style={styles.scroll}>
+                    <View style={styles.heroSection}>
                         <Text style={[styles.brandText]}>TripGuard</Text>
-                        <Text style={styles.brandSub}>T R A V E L</Text>
-                    </View>
-                </View>
-
-                {/* Main Form Section */}
-                <View style={[styles.formSection, { backgroundColor: colors.bg }]}>
-                    <Text style={[styles.welcomeTitle, { color: colors.accent }]}>Create Account</Text>
-                    <Text style={[styles.welcomeSub, { color: colors.textSecondary }]}>
-                        Join us to continue your journey{"\n"}and <Text style={{ color: colors.primary, fontWeight: '700' }}>explore</Text> the world safely.
-                    </Text>
-
-                    <View style={styles.inputsWrapper}>
-                        <Input
-                            icon="person-outline"
-                            value={name}
-                            onChangeText={setName}
-                            placeholder="Full Name"
-                        />
-
-                        <Input
-                            icon="mail-outline"
-                            value={email}
-                            onChangeText={setEmail}
-                            placeholder="Email address"
-                            keyboardType="email-address"
-                        />
-
-                        <Input
-                            icon="lock-closed-outline"
-                            value={password}
-                            onChangeText={setPassword}
-                            placeholder="Password"
-                            secureTextEntry
-                        />
+                        <Text style={[styles.brandSub, { color: isDark ? "#CCC" : "#444" }]}>T R A V E L</Text>
                     </View>
 
-                    <PrimaryButton title="Create Account" onPress={handleRegister} loading={loading} style={{ marginTop: 12 }} />
-
-                    <View style={styles.dividerRow}>
-                        <View style={[styles.dividerLine, { backgroundColor: colors.border }]} />
-                        <Text style={[styles.dividerText, { color: colors.textMuted }]}>or continue with</Text>
-                        <View style={[styles.dividerLine, { backgroundColor: colors.border }]} />
-                    </View>
-
-                    <PrimaryButton
-                        title="Continue with Google"
-                        variant="outline"
-                        onPress={() => Alert.alert("Coming Soon", "Google OAuth will be integrated soon.")}
-                        icon={<Ionicons name="logo-google" size={20} color={isDark ? "#FFF" : "#DB4437"} />}
-                    />
-
-                    <View style={styles.footer}>
-                        <Text style={[styles.footerText, { color: colors.textSecondary }]}>
-                            Already have an account?{" "}
+                    <View style={styles.formSection}>
+                        <Text style={[styles.welcomeTitle, { color: colors.primary }]}>Create Account</Text>
+                        <Text style={[styles.welcomeSub, { color: colors.textSecondary }]}>
+                            Join us to continue your journey{"\n"}and <Text style={{ color: colors.primary, fontWeight: '700' }}>explore</Text> the world safely.
                         </Text>
-                        <Link href="/login" asChild>
-                            <Pressable>
-                                <Text style={[styles.footerLink, { color: colors.primaryDark }]}>Log In</Text>
-                            </Pressable>
-                        </Link>
+
+                        <View style={styles.inputsWrapper}>
+                            <Input
+                                icon="person-outline"
+                                value={name}
+                                onChangeText={setName}
+                                placeholder="Full Name"
+                            />
+
+                            <Input
+                                icon="mail-outline"
+                                value={email}
+                                onChangeText={setEmail}
+                                placeholder="Email address"
+                                keyboardType="email-address"
+                            />
+
+                            <Input
+                                icon="lock-closed-outline"
+                                value={password}
+                                onChangeText={setPassword}
+                                placeholder="Password"
+                                secureTextEntry
+                            />
+                        </View>
+
+                        <PrimaryButton title="Create Account" onPress={handleRegister} loading={loading} style={{ marginTop: 12 }} />
+
+                        <View style={styles.dividerRow}>
+                            <View style={[styles.dividerLine, { backgroundColor: colors.border }]} />
+                            <Text style={[styles.dividerText, { color: colors.textMuted }]}>or continue with</Text>
+                            <View style={[styles.dividerLine, { backgroundColor: colors.border }]} />
+                        </View>
+
+                        <PrimaryButton
+                            title="Continue with Google"
+                            variant="outline"
+                            onPress={handleGoogleSignUp}
+                            icon={<Ionicons name="logo-google" size={20} color={isDark ? "#FFF" : "#DB4437"} />}
+                        />
+
+                        <View style={styles.footer}>
+                            <Text style={[styles.footerText, { color: colors.textSecondary }]}>
+                                Already have an account?{" "}
+                            </Text>
+                            <Link href="/login" asChild>
+                                <Pressable>
+                                    <Text style={[styles.footerLink, { color: colors.primaryDark }]}>Log In</Text>
+                                </Pressable>
+                            </Link>
+                        </View>
                     </View>
                 </View>
-            </ScrollView>
+            </ImageBackground>
         </KeyboardAvoidingView>
     );
 }
 
 const styles = StyleSheet.create({
-    scroll: {
-        flexGrow: 1,
-    },
-    heroSection: {
-        width: "100%",
-        height: height * 0.35,
-        position: "relative",
-    },
-    heroImage: {
+    backgroundImage: {
+        flex: 1,
         width: "100%",
         height: "100%",
-        resizeMode: "cover",
     },
-    heroOverlay: {
-        position: "absolute",
-        top: 0, left: 0, right: 0, bottom: 0,
-        backgroundColor: "rgba(19,38,68,0.4)",
-        justifyContent: "center",
+    scroll: {
+        flex: 1,
+        justifyContent: "flex-end",
+    },
+    heroSection: {
         alignItems: "center",
+        marginBottom: 30,
+        marginTop: height * 0.1,
     },
     brandText: {
         fontSize: 64,
         fontFamily: "GreatVibes_400Regular",
-        color: "#D4AF37", // Gold
-        textShadowColor: "rgba(0,0,0,0.5)",
-        textShadowOffset: { width: 1, height: 1 },
-        textShadowRadius: 10,
+        color: "#EF4444",
+        textShadowColor: "rgba(0,0,0,0.2)",
+        textShadowOffset: { width: 0, height: 2 },
+        textShadowRadius: 8,
     },
     brandSub: {
-        fontSize: 14,
-        color: "#FFF",
-        letterSpacing: 10,
-        fontWeight: "600",
+        fontSize: 16,
+        letterSpacing: 12,
+        fontWeight: "700",
+        marginTop: -5,
     },
     formSection: {
-        flex: 1,
-        borderTopLeftRadius: 30,
-        borderTopRightRadius: 30,
-        marginTop: -30,
-        padding: 30,
+        paddingHorizontal: 28,
         paddingBottom: 40,
     },
     welcomeTitle: {
-        fontSize: 42,
-        fontFamily: "GreatVibes_400Regular",
+        fontSize: 34,
+        fontFamily: "PlayfairDisplay_700Bold",
         textAlign: "center",
-        marginBottom: 8,
+        marginBottom: 6,
     },
     welcomeSub: {
-        fontSize: 15,
+        fontSize: 14,
         textAlign: "center",
-        lineHeight: 22,
-        marginBottom: 24,
+        lineHeight: 20,
+        marginBottom: 16,
     },
     inputsWrapper: {
         marginBottom: 10,
@@ -179,7 +297,7 @@ const styles = StyleSheet.create({
         flexDirection: "row",
         alignItems: "center",
         justifyContent: "center",
-        marginVertical: 24,
+        marginVertical: 16,
     },
     dividerLine: {
         flex: 1,
@@ -187,13 +305,13 @@ const styles = StyleSheet.create({
     },
     dividerText: {
         marginHorizontal: 16,
-        fontSize: 13,
+        fontSize: 12,
         fontWeight: "500",
     },
     footer: {
         flexDirection: "row",
         justifyContent: "center",
-        marginTop: 30,
+        marginTop: 16,
     },
     footerText: {
         fontSize: 14,
@@ -201,5 +319,53 @@ const styles = StyleSheet.create({
     footerLink: {
         fontSize: 14,
         fontWeight: "600",
+    },
+    // Verification screen styles
+    verifyContainer: {
+        flex: 1,
+        justifyContent: "center",
+        alignItems: "center",
+        padding: 30,
+    },
+    verifyIcon: {
+        width: 90,
+        height: 90,
+        borderRadius: 45,
+        alignItems: "center",
+        justifyContent: "center",
+        marginBottom: 24,
+    },
+    verifyTitle: {
+        fontSize: 26,
+        fontWeight: "800",
+        marginBottom: 8,
+    },
+    verifySubtitle: {
+        fontSize: 14,
+        textAlign: "center",
+        lineHeight: 22,
+        marginBottom: 24,
+    },
+    codeInputWrapper: {
+        width: "100%",
+        borderRadius: 14,
+        borderWidth: 1,
+        paddingHorizontal: 16,
+        paddingVertical: 14,
+    },
+    codeInput: {
+        fontSize: 22,
+        fontWeight: "700",
+        textAlign: "center",
+        letterSpacing: 8,
+    },
+    backLink: {
+        flexDirection: "row",
+        alignItems: "center",
+        marginTop: 24,
+    },
+    backLinkText: {
+        fontSize: 14,
+        marginLeft: 6,
     },
 });

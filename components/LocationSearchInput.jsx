@@ -1,0 +1,270 @@
+import { View, Text, TextInput, Pressable, FlatList, StyleSheet, ActivityIndicator } from "react-native";
+import { useState, useRef, useCallback } from "react";
+import { Ionicons } from "@expo/vector-icons";
+import { useTheme } from "../context/ThemeContext";
+
+export default function LocationSearchInput({ label, value, onSelect, placeholder, icon = "location-outline", zIndex = 1 }) {
+    const { colors, isDark } = useTheme();
+    const [query, setQuery] = useState(value || "");
+    const [results, setResults] = useState([]);
+    const [loading, setLoading] = useState(false);
+    const [showResults, setShowResults] = useState(false);
+    const debounceRef = useRef(null);
+
+    const searchLocation = useCallback(async (text) => {
+        if (text.length < 3) {
+            setResults([]);
+            if (text.length === 0) setShowResults(true); // Show "Current Location" when empty
+            else setShowResults(false);
+            return;
+        }
+
+        setLoading(true);
+        try {
+            const response = await fetch(
+                `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(text)}&limit=6&addressdetails=1`,
+                {
+                    headers: {
+                        "Accept-Language": "en",
+                        "User-Agent": "TripGuard/1.0",
+                    },
+                }
+            );
+            const data = await response.json();
+            const formatted = data.map((item) => ({
+                id: item.place_id.toString(),
+                name: item.display_name.split(",").slice(0, 3).join(","),
+                fullName: item.display_name,
+                lat: parseFloat(item.lat),
+                lon: parseFloat(item.lon),
+                type: item.type,
+                city: item.address?.city || item.address?.town || item.address?.village || "",
+                state: item.address?.state || "",
+                country: item.address?.country || "",
+            }));
+            setResults(formatted);
+            setShowResults(true);
+        } catch (err) {
+            console.log("Location search error:", err);
+            setResults([]);
+        } finally {
+            setLoading(false);
+        }
+    }, []);
+
+    const handleChangeText = (text) => {
+        setQuery(text);
+        onSelect(text); // Update parent immediately with typed text
+
+        // Debounce the API call
+        if (debounceRef.current) clearTimeout(debounceRef.current);
+        debounceRef.current = setTimeout(() => {
+            searchLocation(text);
+        }, 400);
+    };
+
+    const handleSelectResult = (item) => {
+        const displayName = item.city
+            ? `${item.city}${item.state ? ", " + item.state : ""}${item.country ? ", " + item.country : ""}`
+            : item.name;
+        setQuery(displayName);
+        onSelect(displayName);
+        setShowResults(false);
+        setResults([]);
+    };
+
+    const getIcon = (type) => {
+        switch (type) {
+            case "city": case "town": case "village": return "business-outline";
+            case "aerodrome": case "airport": return "airplane-outline";
+            case "railway": case "station": return "train-outline";
+            default: return "location-outline";
+        }
+    };
+
+    return (
+        <View style={[styles.container, { zIndex: zIndex }]}>
+            {label && <Text style={[styles.label, { color: colors.text }]}>{label}</Text>}
+
+            <View style={[
+                styles.inputContainer,
+                {
+                    backgroundColor: colors.inputBg,
+                    borderColor: showResults ? colors.primary : colors.border,
+                    borderWidth: 1.5,
+                    shadowColor: isDark ? "transparent" : "#000",
+                    elevation: isDark ? 0 : 3,
+                    shadowOffset: { width: 0, height: 2 },
+                    shadowOpacity: 0.05,
+                    shadowRadius: 5,
+                }
+            ]}>
+                <Pressable
+                    onPress={() => {
+                        setQuery("Current Location");
+                        onSelect("Current Location");
+                        setShowResults(false);
+                    }}
+                    style={styles.iconWrapper}
+                >
+                    <Ionicons name={icon} size={20} color={showResults ? colors.primary : colors.primaryDark} />
+                    <View style={[styles.iconSeparator, { backgroundColor: colors.border }]} />
+                </Pressable>
+
+                <TextInput
+                    style={[styles.input, { color: colors.text }]}
+                    value={query}
+                    onChangeText={handleChangeText}
+                    placeholder={placeholder}
+                    placeholderTextColor={colors.textMuted}
+                    onFocus={() => { if (query.length === 0 || query.length >= 3) setShowResults(true); }}
+                    onBlur={() => setTimeout(() => setShowResults(false), 300)}
+                />
+
+                {loading && (
+                    <ActivityIndicator size="small" color={colors.primary} style={{ marginRight: 12 }} />
+                )}
+
+                {query.length > 0 && !loading && (
+                    <Pressable onPress={() => { setQuery(""); onSelect(""); setResults([]); setShowResults(true); }} style={{ paddingRight: 12 }}>
+                        <Ionicons name="close-circle" size={20} color={colors.textMuted} />
+                    </Pressable>
+                )}
+            </View>
+
+            {showResults && (
+                <View style={[styles.dropdown, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                    {query.length === 0 ? (
+                        <Pressable
+                            onPress={() => {
+                                setQuery("Current Location");
+                                onSelect("Current Location");
+                                setShowResults(false);
+                            }}
+                            style={({ pressed }) => [
+                                styles.resultItem,
+                                { backgroundColor: pressed ? colors.primary + "10" : "transparent" }
+                            ]}
+                        >
+                            <View style={[styles.resultIcon, { backgroundColor: colors.primary + "15" }]}>
+                                <Ionicons name="locate" size={18} color={colors.primary} />
+                            </View>
+                            <View style={styles.resultInfo}>
+                                <Text style={[styles.resultName, { color: colors.primary }]} numberOfLines={1}>
+                                    Use Current Location
+                                </Text>
+                                <Text style={[styles.resultSub, { color: colors.textMuted }]} numberOfLines={1}>
+                                    GPS / Device Location
+                                </Text>
+                            </View>
+                        </Pressable>
+                    ) : (
+                        <FlatList
+                            data={results}
+                            keyExtractor={(item) => item.id}
+                            keyboardShouldPersistTaps="handled"
+                            nestedScrollEnabled
+                            renderItem={({ item }) => (
+                                <Pressable
+                                    onPress={() => handleSelectResult(item)}
+                                    style={({ pressed }) => [
+                                        styles.resultItem,
+                                        { backgroundColor: pressed ? colors.primary + "10" : "transparent" }
+                                    ]}
+                                >
+                                    <View style={[styles.resultIcon, { backgroundColor: colors.primary + "15" }]}>
+                                        <Ionicons name={getIcon(item.type)} size={18} color={colors.primary} />
+                                    </View>
+                                    <View style={styles.resultInfo}>
+                                        <Text style={[styles.resultName, { color: colors.text }]} numberOfLines={1}>
+                                            {item.city || item.name.split(",")[0]}
+                                        </Text>
+                                        <Text style={[styles.resultSub, { color: colors.textMuted }]} numberOfLines={1}>
+                                            {item.state}{item.country ? `, ${item.country}` : ""}
+                                        </Text>
+                                    </View>
+                                </Pressable>
+                            )}
+                        />
+                    )}
+                </View>
+            )}
+        </View>
+    );
+}
+
+const styles = StyleSheet.create({
+    container: {
+        marginBottom: 20,
+    },
+    label: {
+        fontSize: 14,
+        fontWeight: "700",
+        marginBottom: 8,
+    },
+    inputContainer: {
+        flexDirection: "row",
+        alignItems: "center",
+        borderRadius: 12,
+        overflow: "hidden",
+    },
+    iconWrapper: {
+        flexDirection: "row",
+        alignItems: "center",
+        paddingLeft: 16,
+        height: "100%",
+    },
+    iconSeparator: {
+        width: 1,
+        height: 24,
+        marginHorizontal: 16,
+    },
+    input: {
+        flex: 1,
+        paddingRight: 16,
+        fontSize: 15,
+        fontWeight: "500",
+        height: 54,
+    },
+    dropdown: {
+        position: "absolute",
+        top: 80,
+        left: 0,
+        right: 0,
+        borderRadius: 16,
+        borderWidth: 1,
+        maxHeight: 260,
+        elevation: 10,
+        shadowColor: "#000",
+        shadowOpacity: 0.15,
+        shadowRadius: 12,
+        shadowOffset: { width: 0, height: 6 },
+        zIndex: 999,
+    },
+    resultItem: {
+        flexDirection: "row",
+        alignItems: "center",
+        paddingHorizontal: 16,
+        paddingVertical: 14,
+    },
+    resultIcon: {
+        width: 38,
+        height: 38,
+        borderRadius: 12,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    resultInfo: {
+        flex: 1,
+        marginLeft: 14,
+    },
+    resultName: {
+        fontSize: 15,
+        fontWeight: "600",
+        marginBottom: 2,
+    },
+    resultSub: {
+        fontSize: 12,
+        fontWeight: "400",
+    },
+});

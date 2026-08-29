@@ -33,7 +33,7 @@ export default function useContacts() {
             setPermission({ granted: true });
 
             const { data } = await Contacts.getContactsAsync({
-                fields: [Contacts.Fields.PhoneNumbers, Contacts.Fields.Name],
+                fields: [Contacts.Fields.PhoneNumbers, Contacts.Fields.Name, Contacts.Fields.Emails],
             });
 
             if (data.length > 0) {
@@ -43,6 +43,7 @@ export default function useContacts() {
                         id: c.id,
                         name: c.name,
                         phone: c.phoneNumbers[0].number,
+                        email: c.emails && c.emails.length > 0 ? c.emails[0].email : ""
                     }));
                 setContacts(formatted);
             }

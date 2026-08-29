@@ -7,13 +7,17 @@
         "dev": "node server.js"
     },
     "dependencies": {
+        "@clerk/express": "^2.1.63",
+        "@google/generative-ai": "^0.24.1",
         "bcrypt": "^5.1.1",
         "cors": "^2.8.5",
         "dotenv": "^16.4.5",
+        "exif-parser": "^0.1.12",
         "express": "^4.21.0",
         "jsonwebtoken": "^9.0.2",
         "mongoose": "^8.7.0",
         "multer": "^1.4.5-lts.1",
+        "nodemailer": "^9.0.5",
         "twilio": "^6.1.0"
     }
 }

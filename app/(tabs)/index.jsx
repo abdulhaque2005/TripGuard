@@ -1,21 +1,62 @@
-import { View, Text, ScrollView, Pressable, FlatList, StyleSheet } from "react-native";
-import { useState, useEffect } from "react";
-import { router } from "expo-router";
+import { View, Text, ScrollView, Pressable, FlatList, StyleSheet, ImageBackground, Image, Modal, Alert, KeyboardAvoidingView, Platform } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
+import { useState, useEffect, useCallback } from "react";
+import { router, useFocusEffect } from "expo-router";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useTheme } from "../../context/ThemeContext";
 import { useAuth } from "../../context/AuthContext";
-import { getRequest } from "../../services/api";
+import { getRequest, postRequest } from "../../services/api";
+import Input from "../../components/Input";
+import LocationSearchInput from "../../components/LocationSearchInput";
+import PrimaryButton from "../../components/PrimaryButton";
 import useLocation from "../../hooks/useLocation";
 import IncidentCard from "../../components/IncidentCard";
 import StatusBadge from "../../components/StatusBadge";
 
 export default function Home() {
-    const { colors } = useTheme();
+    const { colors, isDark } = useTheme();
     const { user } = useAuth();
     const { location, address, getCurrentLocation, loading: locLoading } = useLocation();
     const [activeTrip, setActiveTrip] = useState(null);
     const [recentIncidents, setRecentIncidents] = useState([]);
+    const [avatarUri, setAvatarUri] = useState(null);
+    const [onboardingVisible, setOnboardingVisible] = useState(false);
+    const [onboardingForm, setOnboardingForm] = useState({ name: "", phone: "", email: "" });
+    const [creatingTrip, setCreatingTrip] = useState(false);
+
+    const handleCreateSuggestedTrip = async () => {
+        if (!selectedSuggested) return;
+        setCreatingTrip(true);
+        try {
+            await postRequest("/trips", {
+                title: `Trip to ${selectedSuggested.to}`,
+                origin: selectedSuggested.from,
+                destination: selectedSuggested.to,
+                budget: selectedSuggested.budget ? selectedSuggested.budget.replace(/[^0-9]/g, "") : "",
+                description: selectedSuggested.desc,
+                status: "active",
+                trustedPersons: []
+            });
+            setSelectedSuggested(null);
+            router.push("/(tabs)/trips");
+        } catch (err) {
+            Alert.alert("Error", err.message || "Could not create trip");
+        } finally {
+            setCreatingTrip(false);
+        }
+    };
+    const [savingContact, setSavingContact] = useState(false);
+    const [menuVisible, setMenuVisible] = useState(false); // Hamburger menu state
+
+    useFocusEffect(
+        useCallback(() => {
+            AsyncStorage.getItem("user_avatar").then(uri => {
+                if (uri) setAvatarUri(uri);
+            });
+        }, [])
+    );
 
     useEffect(() => {
         getCurrentLocation();
@@ -24,6 +65,11 @@ export default function Home() {
 
     const fetchDashboard = async () => {
         try {
+            const contacts = await getRequest("/contacts");
+            if (!contacts || contacts.length === 0) {
+                setOnboardingVisible(true);
+            }
+
             const trips = await getRequest("/trips");
             const active = trips.find((t) => t.status === "active");
             if (active) setActiveTrip(active);
@@ -32,6 +78,28 @@ export default function Home() {
             setRecentIncidents(incidents.slice(0, 5));
         } catch (err) {
             console.log("Dashboard fetch error:", err);
+        }
+    };
+
+    const submitOnboarding = async () => {
+        if (!onboardingForm.name.trim() || !onboardingForm.phone.trim()) {
+            Alert.alert("Validation Error", "Name and Phone are mandatory for your safety.");
+            return;
+        }
+
+        try {
+            setSavingContact(true);
+            await postRequest("/contacts", {
+                name: onboardingForm.name,
+                phone: onboardingForm.phone,
+                email: onboardingForm.email || ""
+            });
+            setOnboardingVisible(false);
+            Alert.alert("Setup Complete", "Your emergency contact has been configured.");
+        } catch (err) {
+            Alert.alert("Error", err.message || "Failed to save the emergency contact.");
+        } finally {
+            setSavingContact(false);
         }
     };
 
@@ -47,129 +115,367 @@ export default function Home() {
         return new Date(dateStr).toLocaleDateString("en-US", { day: "numeric", month: "short" });
     };
 
-    const quickActions = [
-        { icon: "airplane", label: "Trip", color: colors.primary, route: "/(tabs)/trips" },
-        { icon: "map", label: "Map", color: "#7C4DFF", route: "/(tabs)/map" },
-        { icon: "people", label: "Contacts", color: colors.success, route: "/(tabs)/contacts" },
-        { icon: "warning", label: "SOS", color: colors.danger, route: "/emergency" },
+    const suggestedRoutes = [
+        {
+            from: "Delhi", to: "Manali",
+            days: "4 Days, 3 Nights", budget: "₹12,500",
+            desc: "Experience the snow-capped mountains of Solang Valley, Rohtang Pass, and cozy aesthetic cafes in Old Manali.",
+            image: "https://images.unsplash.com/photo-1626621341517-bbf3d9990a23?q=80&w=800&auto=format&fit=crop"
+        },
+        {
+            from: "Mumbai", to: "Goa",
+            days: "5 Days, 4 Nights", budget: "₹18,000",
+            desc: "Relax on the sunny beaches of Baga, enjoy vibrant nightlife, and explore the historic churches of Old Goa.",
+            image: "https://images.unsplash.com/photo-1512343879784-a960bf40e7f2?q=80&w=800&auto=format&fit=crop"
+        },
+        {
+            from: "Bangalore", to: "Coorg",
+            days: "3 Days, 2 Nights", budget: "₹8,000",
+            desc: "Lush green coffee plantations, beautiful Abbey Falls, and a perfect weekend getaway in the 'Scotland of India'.",
+            image: "https://images.unsplash.com/photo-1596522527618-382a5cfa7975?q=80&w=800&auto=format&fit=crop"
+        },
+        {
+            from: "Jaipur", to: "Udaipur",
+            days: "4 Days, 3 Nights", budget: "₹15,000",
+            desc: "Explore the City of Lakes. Visit the majestic City Palace, take a boat ride on Lake Pichola, and admire the royal architecture.",
+            image: "https://images.unsplash.com/photo-1615836245337-f589a19c5be4?q=80&w=800&auto=format&fit=crop"
+        },
+        {
+            from: "Chennai", to: "Pondicherry",
+            days: "3 Days, 2 Nights", budget: "₹7,500",
+            desc: "Wander through the French Quarter, spend a peaceful evening at Promenade Beach, and cycle around Auroville.",
+            image: "https://images.unsplash.com/photo-1582510003544-77e7a5522d05?q=80&w=800&auto=format&fit=crop"
+        },
+        {
+            from: "Kochi", to: "Munnar",
+            days: "4 Days, 3 Nights", budget: "₹10,500",
+            desc: "Get lost in the misty tea gardens, visit Mattupetty Dam, and spot diverse wildlife at Eravikulam National Park.",
+            image: "https://images.unsplash.com/photo-1593693397690-362cb9666c6b?q=80&w=800&auto=format&fit=crop"
+        },
+        {
+            from: "Kolkata", to: "Darjeeling",
+            days: "5 Days, 4 Nights", budget: "₹14,000",
+            desc: "Witness the magnificent sunrise over Kanchenjunga from Tiger Hill, and take a ride on the iconic Himalayan Toy Train.",
+            image: "https://images.unsplash.com/photo-1627883204910-c4be1bd95e6f?q=80&w=800&auto=format&fit=crop"
+        },
+        {
+            from: "Chandigarh", to: "Shimla",
+            days: "3 Days, 2 Nights", budget: "₹9,000",
+            desc: "Stroll along the historic Mall Road, visit the Jakhu Temple, and experience the classic charm of the 'Queen of Hills'.",
+            image: "https://images.unsplash.com/photo-1525992983796-0309995c65ea?q=80&w=800&auto=format&fit=crop"
+        },
+        {
+            from: "Ahmedabad", to: "Kutch",
+            days: "4 Days, 3 Nights", budget: "₹13,500",
+            desc: "Marvel at the vast white salt desert of the Rann of Kutch, enjoy cultural performances, and camp under the starry night sky.",
+            image: "https://images.unsplash.com/photo-1586526744884-6330ce148ab0?q=80&w=800&auto=format&fit=crop"
+        },
+        {
+            from: "Dehradun", to: "Rishikesh",
+            days: "2 Days, 1 Night", budget: "₹5,000",
+            desc: "Experience thrilling white water river rafting, attend the spiritual Ganga Aarti at Triveni Ghat, and explore vibrant ashrams.",
+            image: "https://images.unsplash.com/photo-1589148011218-c290233eaace?q=80&w=800&auto=format&fit=crop"
+        },
     ];
+
+    const hamburgerMenuItems = [
+        { label: "My Profile", icon: "person", route: "/(tabs)/profile", color: colors.primary },
+        { label: "Emergency Contacts", icon: "people", route: "/(tabs)/contacts", color: colors.success },
+        { label: "Document Vault", icon: "document-lock", route: "/documents", color: "#8B5CF6" },
+        { label: "Settings", icon: "settings-outline", route: "/settings", color: "#6B7280" },
+    ];
+
+    const [selectedSuggested, setSelectedSuggested] = useState(null);
 
     return (
         <SafeAreaView style={[styles.safe, { backgroundColor: colors.bg }]}>
             <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
-                <View style={styles.header}>
-                    <View>
-                        <Text style={[styles.greeting, { color: colors.textSecondary }]}>
-                            {getGreeting()} 👋
-                        </Text>
-                        <Text style={[styles.userName, { color: colors.text }]}>
-                            {user?.name || "Traveller"}
-                        </Text>
-                    </View>
-                    <Pressable
-                        onPress={() => router.push("/(tabs)/profile")}
-                        style={[styles.avatarBtn, { backgroundColor: colors.primary + "20" }]}
+                <View style={[styles.heroHeader, { backgroundColor: colors.bg }]}>
+                    <ImageBackground
+                        source={{ uri: "https://images.unsplash.com/photo-1542224566-6e85f2e6772f?q=80&w=2000&auto=format&fit=crop" }}
+                        style={styles.heroBackground}
+                        imageStyle={{ opacity: isDark ? 0.08 : 1, borderBottomLeftRadius: 35, borderBottomRightRadius: 35 }}
                     >
-                        <Text style={[styles.avatarText, { color: colors.primary }]}>
-                            {user?.name?.charAt(0)?.toUpperCase() || "T"}
-                        </Text>
-                    </Pressable>
-                </View>
-
-                {activeTrip && (
-                    <Pressable
-                        onPress={() => router.push(`/trip/${activeTrip._id}`)}
-                        style={[styles.tripCard, { backgroundColor: colors.card, borderColor: colors.border }]}
-                    >
-                        <View style={styles.tripHeader}>
-                            <Text style={[styles.tripLabel, { color: colors.primary }]}>CURRENT TRIP</Text>
-                            <StatusBadge status={activeTrip.status} />
-                        </View>
-                        <Text style={[styles.tripTitle, { color: colors.text }]}>{activeTrip.title}</Text>
-                        <View style={styles.tripMeta}>
-                            <Ionicons name="location" size={14} color={colors.textSecondary} />
-                            <Text style={[styles.tripDest, { color: colors.textSecondary }]}>
-                                {activeTrip.destination}
-                            </Text>
-                        </View>
-                        <View style={styles.tripMeta}>
-                            <Ionicons name="calendar-outline" size={14} color={colors.textMuted} />
-                            <Text style={[styles.tripDateText, { color: colors.textMuted }]}>
-                                {formatDate(activeTrip.startDate)} — {formatDate(activeTrip.endDate)}
-                            </Text>
-                        </View>
-                    </Pressable>
-                )}
-
-                <Text style={[styles.sectionTitle, { color: colors.text }]}>Quick Actions</Text>
-                <View style={styles.actionsGrid}>
-                    {quickActions.map((action, i) => (
-                        <Pressable
-                            key={i}
-                            onPress={() => router.push(action.route)}
-                            style={({ pressed }) => [
-                                styles.actionCard,
-                                {
-                                    backgroundColor: colors.card,
-                                    borderColor: action.label === "SOS" ? colors.danger + "40" : colors.border,
-                                    transform: [{ scale: pressed ? 0.95 : 1 }],
-                                },
-                            ]}
-                        >
-                            <View style={[styles.actionIcon, { backgroundColor: action.color + "20" }]}>
-                                <Ionicons name={action.icon} size={24} color={action.color} />
-                            </View>
-                            <Text style={[styles.actionLabel, { color: colors.text }]}>{action.label}</Text>
-                        </Pressable>
-                    ))}
-                </View>
-
-                <Pressable
-                    onPress={() => router.push("/(tabs)/map")}
-                    style={[styles.locationCard, { backgroundColor: colors.card, borderColor: colors.border }]}
-                >
-                    <View style={styles.locationHeader}>
-                        <Ionicons name="navigate" size={18} color={colors.primary} />
-                        <Text style={[styles.locationTitle, { color: colors.text }]}>Current Location</Text>
-                    </View>
-                    {location ? (
-                        <>
-                            <Text style={[styles.locationAddress, { color: colors.textSecondary }]}>
-                                {address || "Getting address..."}
-                            </Text>
-                            <View style={styles.coordRow}>
-                                <Text style={[styles.coord, { color: colors.textMuted }]}>
-                                    {location.latitude?.toFixed(4)}, {location.longitude?.toFixed(4)}
-                                </Text>
-                                {location.accuracy && (
-                                    <Text style={[styles.coord, { color: colors.textMuted }]}>
-                                        ±{location.accuracy?.toFixed(0)}m
-                                    </Text>
+                        <View style={[StyleSheet.absoluteFill, { backgroundColor: isDark ? "transparent" : "rgba(255,255,255,0.75)", borderBottomLeftRadius: 35, borderBottomRightRadius: 35 }]} />
+                        <SafeAreaView>
+                            <View style={styles.headerTop}>
+                                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                                    <Pressable
+                                        onPress={() => setMenuVisible(true)}
+                                        style={[styles.avatarBtn, { backgroundColor: colors.card, borderColor: colors.border, marginRight: 14 }]}
+                                    >
+                                        <Ionicons name="menu" size={26} color={colors.primary} />
+                                    </Pressable>
+                                    <View>
+                                        <Text style={[styles.dateSub, { color: colors.textSecondary }]}>
+                                            {new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}
+                                        </Text>
+                                        <View style={styles.welcomeRow}>
+                                            <Text style={[styles.welcomeBase, { color: colors.text }]}>{getGreeting()}, </Text>
+                                            <Text style={[styles.welcomeName, { color: colors.primary }]}>{user?.name?.split(' ')[0] || "Explorer"}</Text>
+                                        </View>
+                                    </View>
+                                </View>
+                                {avatarUri ? (
+                                    <Image source={{ uri: avatarUri }} style={{ width: 44, height: 44, borderRadius: 22 }} />
+                                ) : (
+                                    <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: colors.primary + "20", alignItems: 'center', justifyContent: 'center' }}>
+                                        <Text style={{ fontSize: 18, fontWeight: '700', color: colors.primary }}>{user?.name?.charAt(0)?.toUpperCase() || "T"}</Text>
+                                    </View>
                                 )}
                             </View>
-                        </>
-                    ) : (
-                        <Text style={[styles.locationAddress, { color: colors.textMuted }]}>
-                            {locLoading ? "Getting location..." : "Tap to get location"}
-                        </Text>
-                    )}
-                </Pressable>
+                            <Pressable onPress={() => router.push("/(tabs)/trips")}>
+                                <View style={[styles.searchPill, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                                    <Ionicons name="search" size={20} color={colors.textSecondary} />
+                                    <Text style={[styles.searchPillText, { color: colors.textMuted }]}>Search your trips...</Text>
+                                </View>
+                            </Pressable>
+                        </SafeAreaView>
+                    </ImageBackground>
+                </View>
 
-                {recentIncidents.length > 0 && (
-                    <>
-                        <View style={styles.sectionTitleRow}>
-                            <Text style={[styles.sectionTitle, { color: colors.text }]}>Recent Incidents</Text>
-                            <Pressable onPress={() => router.push("/(tabs)/incidents")}>
-                                <Text style={[styles.seeAll, { color: colors.primary }]}>See All</Text>
+                <View style={{ paddingHorizontal: 20 }}>
+                    {activeTrip && (
+                        <Pressable
+                            onPress={() => router.push(`/trip/${activeTrip._id}`)}
+                            style={({ pressed }) => [
+                                { transform: [{ scale: pressed ? 0.98 : 1 }] },
+                                { marginBottom: 20 }
+                            ]}
+                        >
+                            <LinearGradient
+                                colors={[colors.primary, "#4F46E5"]}
+                                start={{ x: 0, y: 0 }}
+                                end={{ x: 1, y: 1 }}
+                                style={styles.tripCard}
+                            >
+                                <View style={styles.tripHeader}>
+                                    <View style={{ backgroundColor: "rgba(255,255,255,0.2)", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 }}>
+                                        <Text style={{ color: "#FFF", fontSize: 10, fontWeight: "800", letterSpacing: 1 }}>CURRENT TRIP</Text>
+                                    </View>
+                                    <View style={{ backgroundColor: "rgba(255,255,255,0.2)", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 }}>
+                                        <Text style={{ color: "#FFF", fontSize: 10, fontWeight: "bold" }}>ACTIVE</Text>
+                                    </View>
+                                </View>
+                                <Text style={[styles.tripTitle, { color: "#FFF", fontSize: 26 }]}>{activeTrip.title}</Text>
+                                <View style={styles.tripMeta}>
+                                    <Ionicons name="location" size={16} color="#FFF" style={{ opacity: 0.8 }} />
+                                    <Text style={[styles.tripDest, { color: "#FFF", fontSize: 16, opacity: 0.9 }]}>
+                                        {activeTrip.destination}
+                                    </Text>
+                                </View>
+                                <View style={styles.tripMeta}>
+                                    <Ionicons name="calendar-outline" size={16} color="#FFF" style={{ opacity: 0.8 }} />
+                                    <Text style={[styles.tripDateText, { color: "#FFF", opacity: 0.9 }]}>
+                                        {formatDate(activeTrip.startDate)} — {formatDate(activeTrip.endDate)}
+                                    </Text>
+                                </View>
+                            </LinearGradient>
+                        </Pressable>
+                    )}
+
+
+
+                    <Text style={[styles.sectionTitle, { color: colors.text }]}>Trending Trips</Text>
+                    <View style={{ marginBottom: 24 }}>
+                        {suggestedRoutes.map((route, i) => (
+                            <Pressable
+                                key={i}
+                                onPress={() => setSelectedSuggested(route)}
+                                style={({ pressed }) => [
+                                    {
+                                        width: "100%",
+                                        marginBottom: 16,
+                                        backgroundColor: colors.card,
+                                        borderRadius: 20,
+                                        borderWidth: 1,
+                                        borderColor: colors.border,
+                                        overflow: 'hidden',
+                                        transform: [{ scale: pressed ? 0.97 : 1 }],
+                                    }
+                                ]}
+                            >
+                                <Image source={{ uri: route.image }} style={{ width: "100%", height: 160 }} />
+                                <View style={{ padding: 18 }}>
+                                    <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6 }}>
+                                        <Text style={[{ color: colors.text, fontSize: 20, fontWeight: "900" }]}>{route.from}</Text>
+                                        <Ionicons name="arrow-forward" size={18} color={colors.textSecondary} style={{ marginHorizontal: 10 }} />
+                                        <Text style={[{ color: colors.text, fontSize: 20, fontWeight: "900" }]}>{route.to}</Text>
+                                    </View>
+                                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 }}>
+                                        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                                            <Ionicons name="time-outline" size={16} color={colors.primary} />
+                                            <Text style={{ color: colors.textSecondary, fontSize: 14, marginLeft: 6, fontWeight: '700' }}>{route.days}</Text>
+                                        </View>
+                                        <Text style={{ color: colors.success, fontSize: 16, fontWeight: '900' }}>{route.budget}</Text>
+                                    </View>
+                                </View>
+                            </Pressable>
+                        ))}
+                    </View>
+
+                    <Pressable
+                        onPress={() => router.push("/(tabs)/map")}
+                        style={[styles.locationCard, { backgroundColor: colors.card, borderColor: colors.border }]}
+                    >
+                        <View style={styles.locationHeader}>
+                            <Ionicons name="navigate" size={18} color={colors.primary} />
+                            <Text style={[styles.locationTitle, { color: colors.text }]}>Current Location</Text>
+                        </View>
+                        {location ? (
+                            <>
+                                <Text style={[styles.locationAddress, { color: colors.textSecondary }]}>
+                                    {address || "Getting address..."}
+                                </Text>
+                                <View style={styles.coordRow}>
+                                    <Text style={[styles.coord, { color: colors.textMuted }]}>
+                                        {location.latitude?.toFixed(4)}, {location.longitude?.toFixed(4)}
+                                    </Text>
+                                    {location.accuracy && (
+                                        <Text style={[styles.coord, { color: colors.textMuted }]}>
+                                            ±{location.accuracy?.toFixed(0)}m
+                                        </Text>
+                                    )}
+                                </View>
+                            </>
+                        ) : (
+                            <Text style={[styles.locationAddress, { color: colors.textMuted }]}>
+                                {locLoading ? "Getting location..." : "Tap to get location"}
+                            </Text>
+                        )}
+                    </Pressable>
+
+                    {recentIncidents.length > 0 && (
+                        <>
+                            <View style={styles.sectionTitleRow}>
+                                <Text style={[styles.sectionTitle, { color: colors.text }]}>Recent Incidents</Text>
+                                <Pressable onPress={() => router.push("/(tabs)/incidents")}>
+                                    <Text style={[styles.seeAll, { color: colors.primary }]}>See All</Text>
+                                </Pressable>
+                            </View>
+                            {recentIncidents.map((incident) => (
+                                <IncidentCard key={incident._id} incident={incident} />
+                            ))}
+                        </>
+                    )}
+                </View>
+            </ScrollView>
+
+            {/* Hamburger Menu Modal */}
+            <Modal visible={menuVisible} animationType="fade" transparent>
+                <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.5)", flexDirection: "row" }}>
+                    {/* Drawer on the LEFT */}
+                    <View style={{ width: "75%", backgroundColor: colors.bg, height: "100%", padding: 24, paddingTop: 60, borderTopRightRadius: 24, borderBottomRightRadius: 24 }}>
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 40 }}>
+                            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                                {avatarUri ? (
+                                    <Image source={{ uri: avatarUri }} style={{ width: 44, height: 44, borderRadius: 22, marginRight: 12 }} />
+                                ) : (
+                                    <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: colors.primary + "20", alignItems: 'center', justifyContent: 'center', marginRight: 12 }}>
+                                        <Text style={{ fontSize: 18, fontWeight: '700', color: colors.primary }}>{user?.name?.charAt(0)?.toUpperCase() || "T"}</Text>
+                                    </View>
+                                )}
+                                <Text style={{ fontSize: 20, fontWeight: '800', color: colors.text }}>Menu</Text>
+                            </View>
+                            <Pressable onPress={() => setMenuVisible(false)}>
+                                <Ionicons name="close" size={28} color={colors.textSecondary} />
                             </Pressable>
                         </View>
-                        {recentIncidents.map((incident) => (
-                            <IncidentCard key={incident._id} incident={incident} />
+
+                        {hamburgerMenuItems.map((item, i) => (
+                            <Pressable
+                                key={i}
+                                onPress={() => { setMenuVisible(false); router.push(item.route); }}
+                                style={({ pressed }) => [{
+                                    flexDirection: 'row', alignItems: 'center', paddingVertical: 18,
+                                    borderBottomWidth: 1, borderBottomColor: colors.border,
+                                    backgroundColor: pressed ? colors.border + "30" : "transparent"
+                                }]}
+                            >
+                                <View style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: item.color + "15", alignItems: 'center', justifyContent: 'center' }}>
+                                    <Ionicons name={item.icon} size={20} color={item.color} />
+                                </View>
+                                <Text style={{ fontSize: 16, fontWeight: '600', color: colors.text, marginLeft: 16 }}>{item.label}</Text>
+                            </Pressable>
                         ))}
-                    </>
-                )}
-            </ScrollView>
-        </SafeAreaView>
+
+                        <View style={{ marginTop: 'auto', marginBottom: 40, alignItems: 'center' }}>
+                            <Text style={{ color: colors.textMuted, fontSize: 12, fontWeight: '600' }}>TripGuard App v1.0.0</Text>
+                        </View>
+                    </View>
+
+                    {/* Overlay on the RIGHT to dismiss */}
+                    <Pressable style={{ flex: 1 }} onPress={() => setMenuVisible(false)} />
+                </View>
+            </Modal>
+
+            {/* Suggested Trip Details Modal */}
+            <Modal visible={!!selectedSuggested} animationType="slide" transparent>
+                <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.7)", justifyContent: "flex-end" }}>
+                    <View style={{ backgroundColor: colors.bg, borderTopLeftRadius: 30, borderTopRightRadius: 30, overflow: 'hidden', paddingBottom: 30 }}>
+                        {selectedSuggested && (
+                            <>
+                                <Image source={{ uri: selectedSuggested.image }} style={{ width: '100%', height: 200 }} />
+                                <Pressable
+                                    style={{ position: 'absolute', top: 16, right: 16, width: 36, height: 36, borderRadius: 18, backgroundColor: "rgba(0,0,0,0.5)", alignItems: 'center', justifyContent: 'center' }}
+                                    onPress={() => setSelectedSuggested(null)}
+                                >
+                                    <Ionicons name="close" size={20} color="#FFF" />
+                                </Pressable>
+                                <View style={{ padding: 24 }}>
+                                    <View style={{ flexDirection: 'column', marginBottom: 16 }}>
+                                        <LocationSearchInput zIndex={10} icon="location-outline" label="From" value={selectedSuggested.from} onSelect={(v) => setSelectedSuggested({ ...selectedSuggested, from: v })} />
+                                        <LocationSearchInput zIndex={9} icon="flag-outline" label="To" value={selectedSuggested.to} onSelect={(v) => setSelectedSuggested({ ...selectedSuggested, to: v })} />
+                                    </View>
+
+                                    <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 16, gap: 16 }}>
+                                        <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: colors.primary + "15", paddingHorizontal: 12, paddingVertical: 6, borderRadius: 12, marginRight: 12 }}>
+                                            <Ionicons name="calendar-outline" size={16} color={colors.primary} />
+                                            <Text style={{ marginLeft: 6, fontSize: 12, fontWeight: '700', color: colors.primary }}>{selectedSuggested.days}</Text>
+                                        </View>
+                                        <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: colors.success + "15", paddingHorizontal: 12, paddingVertical: 6, borderRadius: 12 }}>
+                                            <Ionicons name="wallet-outline" size={16} color={colors.success} />
+                                            <Text style={{ marginLeft: 6, fontSize: 12, fontWeight: '700', color: colors.success }}>{selectedSuggested.budget}</Text>
+                                        </View>
+                                    </View>
+
+                                    <Text style={{ fontSize: 15, lineHeight: 22, color: colors.textSecondary, marginBottom: 24 }}>
+                                        {selectedSuggested.desc}
+                                    </Text>
+
+                                    <PrimaryButton
+                                        title="Create & Plan This Trip"
+                                        loading={creatingTrip}
+                                        onPress={handleCreateSuggestedTrip}
+                                    />
+                                </View>
+                            </>
+                        )}
+                    </View>
+                </View>
+            </Modal>
+
+            <Modal visible={onboardingVisible} animationType="fade" transparent>
+                <KeyboardAvoidingView
+                    style={styles.onboardingOverlay}
+                    behavior={Platform.OS === "ios" ? "padding" : "height"}
+                >
+                    <View style={[styles.onboardingCard, { backgroundColor: colors.bg }]}>
+                        <Ionicons name="shield-checkmark" size={60} color={colors.primary} style={{ alignSelf: "center", marginBottom: 15 }} />
+                        <Text style={[styles.onboardingTitle, { color: colors.text }]}>Welcome to TripGuard!</Text>
+                        <Text style={[styles.onboardingSub, { color: colors.textSecondary }]}>
+                            For your safety, please add at least one trusted emergency contact before continuing. This information will be used to send an SOS.
+                        </Text>
+
+                        <Input icon="person-outline" label="Contact Name *" value={onboardingForm.name} onChangeText={(v) => setOnboardingForm({ ...onboardingForm, name: v })} placeholder="e.g. Guardian / Family" />
+                        <Input icon="call-outline" label="Phone Number *" value={onboardingForm.phone} onChangeText={(v) => setOnboardingForm({ ...onboardingForm, phone: v })} placeholder="e.g. +91 9876543210" keyboardType="phone-pad" />
+                        <Input icon="mail-outline" label="Email Address (SOS Backup)" value={onboardingForm.email} onChangeText={(v) => setOnboardingForm({ ...onboardingForm, email: v })} placeholder="e.g. family@example.com" keyboardType="email-address" />
+
+                        <PrimaryButton title="Save & Secure App" onPress={submitOnboarding} loading={savingContact} style={{ marginTop: 20 }} />
+                    </View>
+                </KeyboardAvoidingView>
+            </Modal>
+        </SafeAreaView >
     );
 }
 
@@ -178,39 +484,94 @@ const styles = StyleSheet.create({
         flex: 1,
     },
     scroll: {
-        padding: 20,
-        paddingBottom: 30,
+        paddingBottom: 110, // Give space for the floating nav bar
     },
-    header: {
+    heroHeader: {
+        width: "100%",
+        marginBottom: 24,
+        borderBottomLeftRadius: 35,
+        borderBottomRightRadius: 35,
+        elevation: 8,
+        shadowColor: "#000",
+        shadowOffset: { width: 0, height: 4 },
+        shadowOpacity: 0.1,
+        shadowRadius: 15,
+    },
+    heroBackground: {
+        paddingHorizontal: 24,
+        paddingBottom: 30,
+        borderBottomLeftRadius: 35,
+        borderBottomRightRadius: 35,
+        overflow: "hidden",
+    },
+    headerTop: {
         flexDirection: "row",
         justifyContent: "space-between",
         alignItems: "center",
-        marginBottom: 24,
-    },
-    greeting: {
-        fontSize: 14,
-    },
-    userName: {
-        fontSize: 24,
-        fontWeight: "800",
-        marginTop: 2,
+        paddingTop: 10,
+        marginBottom: 20,
     },
     avatarBtn: {
-        width: 48,
-        height: 48,
-        borderRadius: 24,
+        width: 50,
+        height: 50,
+        borderRadius: 25,
         alignItems: "center",
         justifyContent: "center",
+        overflow: "hidden",
+        borderWidth: 2,
+    },
+    avatarImg: {
+        width: "100%",
+        height: "100%",
     },
     avatarText: {
-        fontSize: 20,
+        fontSize: 22,
         fontWeight: "700",
     },
-    tripCard: {
-        borderRadius: 18,
-        padding: 18,
-        marginBottom: 24,
+    dateSub: {
+        fontSize: 13,
+        fontWeight: "600",
+        textTransform: "uppercase",
+        letterSpacing: 1.2,
+        marginBottom: 6,
+    },
+    welcomeRow: {
+        flexDirection: "row",
+        alignItems: "baseline",
+        flexWrap: "wrap",
+    },
+    welcomeBase: {
+        fontSize: 26,
+        fontWeight: "400",
+        fontFamily: "GreatVibes_400Regular",
+    },
+    welcomeName: {
+        fontSize: 30,
+        fontFamily: "PlayfairDisplay_700Bold",
+        fontWeight: "700",
+    },
+    searchPill: {
+        flexDirection: "row",
+        alignItems: "center",
+        paddingHorizontal: 20,
+        paddingVertical: 14,
+        borderRadius: 30,
         borderWidth: 1,
+        marginTop: 10,
+    },
+    searchPillText: {
+        marginLeft: 10,
+        fontSize: 15,
+        fontWeight: "500",
+    },
+    tripCard: {
+        borderRadius: 24,
+        padding: 24,
+        elevation: 12,
+        shadowColor: "#4F46E5",
+        shadowOffset: { width: 0, height: 10 },
+        shadowOpacity: 0.3,
+        shadowRadius: 20,
     },
     tripHeader: {
         flexDirection: "row",
@@ -224,8 +585,8 @@ const styles = StyleSheet.create({
         letterSpacing: 1,
     },
     tripTitle: {
-        fontSize: 20,
-        fontWeight: "700",
+        fontSize: 22,
+        fontFamily: "PlayfairDisplay_700Bold",
         marginBottom: 6,
     },
     tripMeta: {
@@ -242,9 +603,9 @@ const styles = StyleSheet.create({
         marginLeft: 6,
     },
     sectionTitle: {
-        fontSize: 18,
-        fontWeight: "700",
-        marginBottom: 14,
+        fontSize: 24,
+        fontFamily: "PlayfairDisplay_700Bold",
+        marginBottom: 16,
     },
     sectionTitleRow: {
         flexDirection: "row",
@@ -263,29 +624,30 @@ const styles = StyleSheet.create({
         marginBottom: 24,
     },
     actionCard: {
-        width: "47%",
-        borderRadius: 16,
-        padding: 18,
-        alignItems: "center",
+        borderRadius: 20,
         borderWidth: 1,
     },
-    actionIcon: {
-        width: 50,
-        height: 50,
+    actionIconSm: {
+        width: 44,
+        height: 44,
         borderRadius: 14,
         alignItems: "center",
         justifyContent: "center",
-        marginBottom: 10,
     },
     actionLabel: {
-        fontSize: 14,
-        fontWeight: "600",
+        fontSize: 15,
+        fontWeight: "700",
     },
     locationCard: {
-        borderRadius: 16,
-        padding: 16,
+        borderRadius: 20,
+        padding: 18,
         marginBottom: 24,
         borderWidth: 1,
+        elevation: 4,
+        shadowColor: "#000",
+        shadowOffset: { width: 0, height: 4 },
+        shadowOpacity: 0.08,
+        shadowRadius: 8,
     },
     locationHeader: {
         flexDirection: "row",
@@ -308,5 +670,34 @@ const styles = StyleSheet.create({
     },
     coord: {
         fontSize: 12,
+    },
+    onboardingOverlay: {
+        flex: 1,
+        backgroundColor: "rgba(0,0,0,0.8)",
+        justifyContent: "center",
+        alignItems: "center",
+        padding: 20,
+    },
+    onboardingCard: {
+        width: "100%",
+        borderRadius: 24,
+        padding: 24,
+        elevation: 10,
+        shadowColor: "#000",
+        shadowOffset: { width: 0, height: 10 },
+        shadowOpacity: 0.3,
+        shadowRadius: 20,
+    },
+    onboardingTitle: {
+        fontSize: 24,
+        fontWeight: "900",
+        textAlign: "center",
+        marginBottom: 10,
+    },
+    onboardingSub: {
+        fontSize: 14,
+        textAlign: "center",
+        lineHeight: 20,
+        marginBottom: 25,
     },
 });

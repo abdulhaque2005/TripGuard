@@ -1,6 +1,8 @@
 const express = require("express");
 const cors = require("cors");
 const dotenv = require("dotenv");
+dotenv.config();
+
 const path = require("path");
 const fs = require("fs");
 const connectDB = require("./config/db");
@@ -11,9 +13,6 @@ const tripRoutes = require("./routes/tripRoutes");
 const incidentRoutes = require("./routes/incidentRoutes");
 const contactRoutes = require("./routes/contactRoutes");
 const sosRoutes = require("./routes/sosRoutes");
-
-dotenv.config();
-
 const app = express();
 
 connectDB();

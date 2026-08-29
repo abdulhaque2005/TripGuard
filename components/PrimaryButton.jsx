@@ -34,8 +34,8 @@ export default function PrimaryButton({ title, onPress, loading, variant = "prim
         );
     }
 
-    // Primary gold gradient button
-    let gradColors = danger ? [colors.danger, "#CC0000"] : ["#E8C678", "#C59D5F"];
+    // Modern deep gradient button
+    let gradColors = danger ? ["#DC2626", "#991B1B"] : ["#FF6B6B", "#EF4444"];
 
     return (
         <Pressable onPress={onPress} disabled={loading} style={({ pressed }) => [
@@ -63,11 +63,11 @@ const styles = StyleSheet.create({
     buttonContainer: {
         width: "100%",
         borderRadius: 12,
-        elevation: 4,
-        shadowColor: "#C59D5F",
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.3,
-        shadowRadius: 8,
+        elevation: 8,
+        shadowColor: "#EF4444",
+        shadowOffset: { width: 0, height: 6 },
+        shadowOpacity: 0.4,
+        shadowRadius: 12,
         overflow: "hidden",
     },
     gradientBtn: {

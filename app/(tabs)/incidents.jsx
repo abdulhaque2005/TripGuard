@@ -4,7 +4,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useTheme } from "../../context/ThemeContext";
-import { getRequest, postRequest } from "../../services/api";
+import { getRequest, postRequest, uploadMedia } from "../../services/api";
 import useLocation from "../../hooks/useLocation";
 import IncidentCard from "../../components/IncidentCard";
 import SearchBar from "../../components/SearchBar";
@@ -98,24 +98,16 @@ export default function Incidents() {
             // Handle Media Upload if applicable
             if (currentMediaUri) {
                 const formData = new FormData();
-                const filename = currentMediaUri.split('/').pop();
+                const filename = currentMediaUri.split('/').pop() || "upload.jpg";
                 const match = /\.(\w+)$/.exec(filename);
                 const type = match ? `${currentMediaType}/${match[1]}` : `${currentMediaType}/jpeg`;
 
                 formData.append('media', { uri: currentMediaUri, name: filename, type });
-                formData.append('mediaType', currentMediaType); // "photo" or "video"
+                formData.append('mediaType', currentMediaType);
 
-                // Using standard fetch since uploadMedia might rely on api.js logic
                 try {
-                    const token = await require("expo-secure-store").getItemAsync("token");
-                    await fetch(`http://192.168.1.225:5000/api/incidents/${incident._id}/media`, {
-                        method: 'POST',
-                        body: formData,
-                        headers: {
-                            'Content-Type': 'multipart/form-data',
-                            'Authorization': `Bearer ${token}`
-                        }
-                    });
+                    // Use the centralized api.js uploadMedia so it handles base URL and auth token auto-magically
+                    await uploadMedia(`/incidents/${incident._id}/media`, formData);
                 } catch (e) {
                     console.error("Media upload error:", e);
                     Alert.alert("Notice", "Incident created but media upload failed.");

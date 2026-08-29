@@ -2,7 +2,7 @@ const User = require("../models/User");
 
 const getContacts = async (req, res) => {
     try {
-        const user = await User.findById(req.user._id);
+        const user = await User.findOne({ clerkId: req.user.clerkId });
         res.json(user.emergencyContacts || []);
     } catch (error) {
         res.status(500).json({ message: "Could not fetch contacts" });
@@ -11,16 +11,15 @@ const getContacts = async (req, res) => {
 
 const addContact = async (req, res) => {
     try {
-        const { name, phone } = req.body;
+        const { name, phone, email } = req.body;
 
         if (!name || !phone) {
             return res.status(400).json({ message: "Name and phone are required" });
         }
 
-        const user = await User.findById(req.user._id);
-        user.emergencyContacts.push({ name, phone });
+        const user = await User.findOne({ clerkId: req.user.clerkId });
+        user.emergencyContacts.push({ name, phone, email: email || "" });
         await user.save();
-
         const newContact = user.emergencyContacts[user.emergencyContacts.length - 1];
         res.status(201).json(newContact);
     } catch (error) {
@@ -30,8 +29,8 @@ const addContact = async (req, res) => {
 
 const updateContact = async (req, res) => {
     try {
-        const { name, phone } = req.body;
-        const user = await User.findById(req.user._id);
+        const { name, phone, email } = req.body;
+        const user = await User.findOne({ clerkId: req.user.clerkId });
 
         const contact = user.emergencyContacts.id(req.params.id);
         if (!contact) {
@@ -40,6 +39,7 @@ const updateContact = async (req, res) => {
 
         if (name) contact.name = name;
         if (phone) contact.phone = phone;
+        if (email !== undefined) contact.email = email;
 
         await user.save();
         res.json(contact);
@@ -50,7 +50,7 @@ const updateContact = async (req, res) => {
 
 const deleteContact = async (req, res) => {
     try {
-        const user = await User.findById(req.user._id);
+        const user = await User.findOne({ clerkId: req.user.clerkId });
 
         const contact = user.emergencyContacts.id(req.params.id);
         if (!contact) {

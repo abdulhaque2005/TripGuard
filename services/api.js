@@ -1,20 +1,33 @@
 import axios from "axios";
-import * as SecureStore from "expo-secure-store";
 
-const API_BASE_URL = "http://192.168.1.225:5000/api";
+export const BASE_DOMAIN = "http://192.168.1.67:5000";
+const API_BASE_URL = `${BASE_DOMAIN}/api`;
 
 const api = axios.create({
     baseURL: API_BASE_URL,
-    timeout: 10000,
+    timeout: 30000,
     headers: {
         "Content-Type": "application/json",
     },
 });
 
+// Store a reference to getToken function from Clerk
+let _getToken = null;
+
+export const setClerkTokenGetter = (getTokenFn) => {
+    _getToken = getTokenFn;
+};
+
 api.interceptors.request.use(async (config) => {
-    const token = await SecureStore.getItemAsync("token");
-    if (token) {
-        config.headers.Authorization = `Bearer ${token}`;
+    if (_getToken) {
+        try {
+            const token = await _getToken();
+            if (token) {
+                config.headers.Authorization = `Bearer ${token}`;
+            }
+        } catch (err) {
+            console.log("Token fetch error:", err);
+        }
     }
     return config;
 });

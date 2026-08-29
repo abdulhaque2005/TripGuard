@@ -1,4 +1,4 @@
-import { View, Text, TextInput, StyleSheet } from "react-native";
+import { View, Text, TextInput, StyleSheet, Pressable } from "react-native";
 import { useState } from "react";
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "../context/ThemeContext";
@@ -6,6 +6,7 @@ import { useTheme } from "../context/ThemeContext";
 export default function Input({ label, value, onChangeText, placeholder, secureTextEntry, keyboardType, multiline, icon }) {
     const { colors, isDark } = useTheme();
     const [isFocused, setIsFocused] = useState(false);
+    const [isPasswordVisible, setIsPasswordVisible] = useState(false);
 
     return (
         <View style={styles.container}>
@@ -44,7 +45,7 @@ export default function Input({ label, value, onChangeText, placeholder, secureT
                     onChangeText={onChangeText}
                     placeholder={placeholder}
                     placeholderTextColor={colors.textMuted}
-                    secureTextEntry={secureTextEntry}
+                    secureTextEntry={secureTextEntry && !isPasswordVisible}
                     keyboardType={keyboardType}
                     multiline={multiline}
                     textAlignVertical={multiline ? "top" : "center"}
@@ -53,7 +54,13 @@ export default function Input({ label, value, onChangeText, placeholder, secureT
                 />
 
                 {secureTextEntry && (
-                    <Ionicons name="eye-outline" size={20} color={colors.textMuted} style={styles.rightIcon} />
+                    <Pressable onPress={() => setIsPasswordVisible(!isPasswordVisible)} style={styles.rightIcon}>
+                        <Ionicons
+                            name={isPasswordVisible ? "eye-off-outline" : "eye-outline"}
+                            size={20}
+                            color={colors.textMuted}
+                        />
+                    </Pressable>
                 )}
             </View>
         </View>

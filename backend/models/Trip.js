@@ -2,8 +2,7 @@ const mongoose = require("mongoose");
 
 const tripSchema = new mongoose.Schema({
     userId: {
-        type: mongoose.Schema.Types.ObjectId,
-        ref: "User",
+        type: String,
         required: true,
     },
     title: {
@@ -11,10 +10,18 @@ const tripSchema = new mongoose.Schema({
         required: true,
         trim: true,
     },
+    origin: {
+        type: String,
+        trim: true,
+    },
     destination: {
         type: String,
         required: true,
         trim: true,
+    },
+    budget: {
+        type: Number,
+        default: 0,
     },
     startDate: {
         type: Date,
@@ -29,6 +36,15 @@ const tripSchema = new mongoose.Schema({
     trustedPersons: [{
         name: String,
         phone: String,
+        email: String,
+    }],
+    inviteCode: {
+        type: String,
+        unique: true,
+        sparse: true
+    },
+    members: [{
+        type: String,
     }],
     status: {
         type: String,

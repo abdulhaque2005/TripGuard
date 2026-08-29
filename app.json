@@ -60,7 +60,9 @@
         }
       ],
       "expo-font",
-      "expo-video"
+      "expo-video",
+      "@clerk/expo",
+      "expo-web-browser"
     ]
   }
 }

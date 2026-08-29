@@ -2,7 +2,7 @@ const express = require("express");
 const router = express.Router();
 const multer = require("multer");
 const path = require("path");
-const { getIncidents, getIncident, createIncident, updateIncident, deleteIncident, uploadMedia } = require("../controllers/incidentController");
+const { getIncidents, getIncident, createIncident, updateIncident, deleteIncident, uploadMedia, uploadStandaloneMedia } = require("../controllers/incidentController");
 const protect = require("../middleware/authMiddleware");
 
 const storage = multer.diskStorage({
@@ -17,7 +17,7 @@ const storage = multer.diskStorage({
 
 const upload = multer({
     storage,
-    limits: { fileSize: 10 * 1024 * 1024 },
+    limits: { fileSize: 50 * 1024 * 1024 },
     fileFilter: (req, file, cb) => {
         const allowed = /jpeg|jpg|png|gif|mp4|mov/;
         const ext = allowed.test(path.extname(file.originalname).toLowerCase());
@@ -33,6 +33,7 @@ const upload = multer({
 router.use(protect);
 
 router.get("/", getIncidents);
+router.post("/upload", upload.single("media"), uploadStandaloneMedia);
 router.post("/", createIncident);
 router.get("/:id", getIncident);
 router.put("/:id", updateIncident);

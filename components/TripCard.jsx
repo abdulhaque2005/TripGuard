@@ -22,28 +22,63 @@ export default function TripCard({ trip }) {
                     backgroundColor: colors.card,
                     borderColor: colors.border,
                     transform: [{ scale: pressed ? 0.98 : 1 }],
+                    shadowColor: colors.text,
+                    shadowOpacity: 0.05,
+                    shadowRadius: 10,
+                    shadowOffset: { width: 0, height: 4 },
+                    elevation: 2,
                 },
             ]}
         >
             <View style={styles.header}>
-                <View style={[styles.iconBox, { backgroundColor: colors.primary + "20" }]}>
-                    <Ionicons name="airplane" size={22} color={colors.primary} />
-                </View>
-                <View style={styles.headerText}>
-                    <Text style={[styles.title, { color: colors.text }]} numberOfLines={1}>
-                        {trip.title}
+                <Text style={[styles.title, { color: colors.text }]} numberOfLines={1}>
+                    {trip.title}
+                </Text>
+                <StatusBadge status={trip.status} />
+            </View>
+
+            <View style={styles.routeContainer}>
+                <View style={styles.routePoint}>
+                    <View style={[styles.iconWrapper, { backgroundColor: colors.primary + "15" }]}>
+                        <Ionicons name="location-outline" size={16} color={colors.primary} />
+                    </View>
+                    <Text style={[styles.routeText, { color: colors.textSecondary }]} numberOfLines={1}>
+                        {trip.origin || "Not specified"}
                     </Text>
-                    <Text style={[styles.destination, { color: colors.textSecondary }]} numberOfLines={1}>
+                </View>
+
+                <View style={styles.routeDivider}>
+                    <View style={[styles.dashLine, { backgroundColor: colors.border }]} />
+                    <Ionicons name="airplane" size={16} color={colors.primary} style={styles.planeIcon} />
+                    <View style={[styles.dashLine, { backgroundColor: colors.border }]} />
+                </View>
+
+                <View style={styles.routePoint}>
+                    <View style={[styles.iconWrapper, { backgroundColor: colors.primary + "15" }]}>
+                        <Ionicons name="location" size={16} color={colors.primary} />
+                    </View>
+                    <Text style={[styles.routeText, { color: colors.textSecondary }]} numberOfLines={1}>
                         {trip.destination}
                     </Text>
                 </View>
-                <StatusBadge status={trip.status} />
             </View>
-            <View style={[styles.dateRow, { borderTopColor: colors.border }]}>
-                <Ionicons name="calendar-outline" size={14} color={colors.textMuted} />
-                <Text style={[styles.dateText, { color: colors.textMuted }]}>
-                    {formatDate(trip.startDate)} — {formatDate(trip.endDate)}
-                </Text>
+
+            <View style={[styles.footer, { borderTopColor: colors.border }]}>
+                <View style={styles.footerItem}>
+                    <Ionicons name="calendar-outline" size={14} color={colors.textMuted} />
+                    <Text style={[styles.footerText, { color: colors.textMuted }]}>
+                        {formatDate(trip.startDate) || "TBD"} — {formatDate(trip.endDate) || "TBD"}
+                    </Text>
+                </View>
+
+                {trip.budget > 0 && (
+                    <View style={styles.footerItem}>
+                        <Ionicons name="wallet-outline" size={14} color="#2eaa65" />
+                        <Text style={[styles.footerText, { color: "#2eaa65", fontWeight: "600" }]}>
+                            ₹{trip.budget}
+                        </Text>
+                    </View>
+                )}
             </View>
         </Pressable>
     );
@@ -51,42 +86,71 @@ export default function TripCard({ trip }) {
 
 const styles = StyleSheet.create({
     card: {
-        borderRadius: 16,
+        borderRadius: 20,
         padding: 16,
-        marginBottom: 12,
+        marginBottom: 16,
         borderWidth: 1,
     },
     header: {
         flexDirection: "row",
+        justifyContent: "space-between",
         alignItems: "center",
-    },
-    iconBox: {
-        width: 44,
-        height: 44,
-        borderRadius: 12,
-        alignItems: "center",
-        justifyContent: "center",
-    },
-    headerText: {
-        flex: 1,
-        marginLeft: 12,
+        marginBottom: 16,
     },
     title: {
-        fontSize: 16,
+        fontSize: 18,
         fontWeight: "700",
+        flex: 1,
+        marginRight: 12,
     },
-    destination: {
-        fontSize: 13,
-        marginTop: 2,
-    },
-    dateRow: {
+    routeContainer: {
         flexDirection: "row",
         alignItems: "center",
-        marginTop: 12,
+        justifyContent: "space-between",
+        marginBottom: 16,
+    },
+    routePoint: {
+        flex: 1,
+        alignItems: "center",
+    },
+    iconWrapper: {
+        width: 36,
+        height: 36,
+        borderRadius: 18,
+        alignItems: "center",
+        justifyContent: "center",
+        marginBottom: 8,
+    },
+    routeText: {
+        fontSize: 14,
+        fontWeight: "600",
+        textAlign: "center",
+    },
+    routeDivider: {
+        flexDirection: "row",
+        alignItems: "center",
+        paddingHorizontal: 10,
+        width: 80,
+    },
+    dashLine: {
+        flex: 1,
+        height: 1,
+    },
+    planeIcon: {
+        marginHorizontal: 4,
+    },
+    footer: {
+        flexDirection: "row",
+        justifyContent: "space-between",
+        alignItems: "center",
         paddingTop: 12,
         borderTopWidth: 1,
     },
-    dateText: {
+    footerItem: {
+        flexDirection: "row",
+        alignItems: "center",
+    },
+    footerText: {
         fontSize: 13,
         marginLeft: 6,
     },

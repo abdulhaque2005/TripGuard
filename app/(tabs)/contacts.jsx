@@ -1,11 +1,13 @@
-import { View, Text, FlatList, Pressable, Alert, Linking, StyleSheet } from "react-native";
+import { View, Text, FlatList, Pressable, Alert, Linking, StyleSheet, Modal, ScrollView, KeyboardAvoidingView, Platform } from "react-native";
 import { useState, useEffect } from "react";
 import { Ionicons } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useTheme } from "../../context/ThemeContext";
 import { getRequest, postRequest, deleteRequest } from "../../services/api";
 import useContacts from "../../hooks/useContacts";
 import SearchBar from "../../components/SearchBar";
+import Input from "../../components/Input";
 import Loader from "../../components/Loader";
 import EmptyState from "../../components/EmptyState";
 import PrimaryButton from "../../components/PrimaryButton";
@@ -17,13 +19,36 @@ export default function ContactsScreen() {
     const [loading, setLoading] = useState(true);
     const [search, setSearch] = useState("");
     const [processingId, setProcessingId] = useState(null);
+    const [customModal, setCustomModal] = useState(false);
+    const [customContact, setCustomContact] = useState({ name: "", phone: "", email: "" });
+    const [saving, setSaving] = useState(false);
 
     useEffect(() => {
         fetchEmergencyContacts();
-        if (permission?.granted) {
-            getContacts();
+    }, []);
+
+    const handleAddCustom = async () => {
+        if (!customContact.name.trim() || !customContact.phone.trim()) {
+            Alert.alert("Validation Error", "Name and Phone are required.");
+            return;
         }
-    }, [permission]);
+        try {
+            setSaving(true);
+            const newContact = await postRequest("/contacts", {
+                name: customContact.name,
+                phone: customContact.phone,
+                email: customContact.email || ""
+            });
+            setEmergencyContacts(prev => [...prev, newContact]);
+            setCustomModal(false);
+            setCustomContact({ name: "", phone: "", email: "" });
+            Alert.alert("Success", "Custom emergency contact saved.");
+        } catch (err) {
+            Alert.alert("Error", err.message || "Could not add custom contact.");
+        } finally {
+            setSaving(false);
+        }
+    };
 
     const fetchEmergencyContacts = async () => {
         try {
@@ -57,7 +82,8 @@ export default function ContactsScreen() {
                 // Add to emergency
                 const newContact = await postRequest("/contacts", {
                     name: deviceContact.name,
-                    phone: deviceContact.phone
+                    phone: deviceContact.phone,
+                    email: deviceContact.email || ""
                 });
                 setEmergencyContacts(prev => [...prev, newContact]);
             }
@@ -72,11 +98,24 @@ export default function ContactsScreen() {
         Linking.openURL(`tel:${phone}`);
     };
 
-    const filteredContacts = deviceContacts.filter((c) =>
-        c.name?.toLowerCase().includes(search.toLowerCase())
-    );
+    const getCombinedContacts = () => {
+        let list = [...deviceContacts];
+        emergencyContacts.forEach((ec) => {
+            const exists = list.find(c => c.phone?.replace(/[^0-9]/g, '') === ec.phone?.replace(/[^0-9]/g, ''));
+            if (!exists) {
+                list.unshift({
+                    id: ec._id,
+                    name: ec.name,
+                    phone: ec.phone,
+                    email: ec.email,
+                    isCustom: true
+                });
+            }
+        });
+        return list.filter((c) => c.name?.toLowerCase().includes(search.toLowerCase()));
+    };
 
-    // Grouping logic: if search is empty, just show all. We can highlight emergency ones.
+    const filteredContacts = getCombinedContacts();
     if (!permission?.granted) {
         return (
             <SafeAreaView style={[styles.safe, { backgroundColor: colors.bg, justifyContent: "center", alignItems: "center" }]}>
@@ -136,6 +175,9 @@ export default function ContactsScreen() {
                                     <View style={styles.info}>
                                         <Text style={[styles.name, { color: colors.text }]}>{item.name}</Text>
                                         <Text style={[styles.phone, { color: colors.textSecondary }]}>{item.phone}</Text>
+                                        {item.email || (isEmergency && emergencyContacts.find(c => c.phone === item.phone)?.email) ? (
+                                            <Text style={{ fontSize: 11, color: colors.primary, marginTop: 2 }}>{item.email || emergencyContacts.find(c => c.phone === item.phone)?.email}</Text>
+                                        ) : null}
                                     </View>
 
                                     {isEmergency && (
@@ -165,6 +207,46 @@ export default function ContactsScreen() {
                     />
                 )}
             </View>
+            <Pressable
+                onPress={() => setCustomModal(true)}
+                style={({ pressed }) => [
+                    styles.fab,
+                    pressed && { transform: [{ scale: 0.95 }] }
+                ]}
+            >
+                <LinearGradient
+                    colors={["#FF6B6B", "#EF4444"]}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 1 }}
+                    style={styles.fabGradient}
+                >
+                    <Ionicons name="person-add" size={28} color="#FFF" />
+                </LinearGradient>
+            </Pressable>
+
+            <Modal visible={customModal} animationType="slide" transparent>
+                <KeyboardAvoidingView
+                    style={[styles.modalOverlay, { backgroundColor: colors.overlay || "rgba(0,0,0,0.5)" }]}
+                    behavior={Platform.OS === "ios" ? "padding" : "height"}
+                >
+                    <View style={[styles.modalContent, { backgroundColor: colors.bg }]}>
+                        <ScrollView showsVerticalScrollIndicator={false}>
+                            <View style={styles.modalHeader}>
+                                <Text style={[styles.modalTitle, { color: colors.text }]}>Add Custom Contact</Text>
+                                <Pressable onPress={() => setCustomModal(false)}>
+                                    <Ionicons name="close" size={24} color={colors.textSecondary} />
+                                </Pressable>
+                            </View>
+
+                            <Input icon="person-outline" label="Name *" value={customContact.name} onChangeText={(v) => setCustomContact({ ...customContact, name: v })} placeholder="e.g. John Doe" />
+                            <Input icon="call-outline" label="Phone Number *" value={customContact.phone} onChangeText={(v) => setCustomContact({ ...customContact, phone: v })} placeholder="e.g. +91 9876543210" keyboardType="phone-pad" />
+                            <Input icon="mail-outline" label="Email Address (For SOS Backup)" value={customContact.email} onChangeText={(v) => setCustomContact({ ...customContact, email: v })} placeholder="e.g. john@example.com" keyboardType="email-address" />
+
+                            <PrimaryButton title="Save Contact" onPress={handleAddCustom} loading={saving} style={{ marginTop: 12 }} />
+                        </ScrollView>
+                    </View>
+                </KeyboardAvoidingView>
+            </Modal>
         </SafeAreaView>
     );
 }
@@ -205,4 +287,32 @@ const styles = StyleSheet.create({
         marginRight: 10,
     },
     starBtn: { padding: 4 },
+    fab: {
+        position: "absolute",
+        bottom: 100,
+        right: 24,
+        elevation: 10,
+        shadowColor: "#EF4444",
+        shadowOpacity: 0.4,
+        shadowRadius: 12,
+        shadowOffset: { width: 0, height: 6 }
+    },
+    fabGradient: {
+        width: 64,
+        height: 64,
+        borderRadius: 32,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    modalOverlay: { flex: 1, justifyContent: "flex-end" },
+    modalContent: {
+        borderTopLeftRadius: 30, borderTopRightRadius: 30,
+        padding: 24, maxHeight: "90%",
+        elevation: 5, shadowOpacity: 0.1, shadowRadius: 20, shadowOffset: { width: 0, height: -5 }
+    },
+    modalHeader: {
+        flexDirection: "row", justifyContent: "space-between",
+        alignItems: "center", marginBottom: 20,
+    },
+    modalTitle: { fontSize: 22, fontWeight: "800" },
 });

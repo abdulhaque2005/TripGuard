@@ -103,4 +103,15 @@ const uploadMedia = async (req, res) => {
     }
 };
 
-module.exports = { getIncidents, getIncident, createIncident, updateIncident, deleteIncident, uploadMedia };
+const uploadStandaloneMedia = async (req, res) => {
+    try {
+        if (!req.file) {
+            return res.status(400).json({ message: "No file uploaded" });
+        }
+        res.json({ url: `/uploads/${req.file.filename}` });
+    } catch (error) {
+        res.status(500).json({ message: "Could not upload media" });
+    }
+};
+
+module.exports = { getIncidents, getIncident, createIncident, updateIncident, deleteIncident, uploadMedia, uploadStandaloneMedia };

@@ -179,7 +179,7 @@ const styles = StyleSheet.create({
     },
     placeholderText: { fontSize: 14, marginTop: 12 },
     centerBtn: {
-        position: "absolute", bottom: 16, right: 16,
+        position: "absolute", bottom: 100, right: 16,
         width: 48, height: 48, borderRadius: 24,
         alignItems: "center", justifyContent: "center",
         elevation: 5, shadowColor: "#000", shadowOffset: { width: 0, height: 2 },
