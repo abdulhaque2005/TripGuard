@@ -17,15 +17,13 @@ const storage = multer.diskStorage({
 
 const upload = multer({
     storage,
-    limits: { fileSize: 50 * 1024 * 1024 },
+    limits: { fileSize: 100 * 1024 * 1024 },
     fileFilter: (req, file, cb) => {
-        const allowed = /jpeg|jpg|png|gif|mp4|mov/;
-        const ext = allowed.test(path.extname(file.originalname).toLowerCase());
-        const mime = allowed.test(file.mimetype);
-        if (ext && mime) {
+        // Less strict filter for RN
+        if (file) {
             cb(null, true);
         } else {
-            cb(new Error("Only images and videos are allowed"));
+            cb(new Error("No file uploaded"));
         }
     },
 });

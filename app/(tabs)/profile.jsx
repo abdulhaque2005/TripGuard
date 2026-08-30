@@ -7,9 +7,10 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useTheme } from "../../context/ThemeContext";
 import { useAuth } from "../../context/AuthContext";
 import { useAuth as useClerkAuth } from "@clerk/expo";
-import { uploadMedia, BASE_DOMAIN } from "../../services/api";
+import { uploadMedia, getRequest, postRequest, BASE_DOMAIN } from "../../services/api";
 import ConfirmationModal from "../../components/ConfirmationModal";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
+import { useFocusEffect } from "expo-router";
 
 export default function Profile() {
     const { colors, isDark, toggleTheme } = useTheme();
@@ -17,14 +18,46 @@ export default function Profile() {
     const { signOut } = useClerkAuth();
     const [logoutModal, setLogoutModal] = useState(false);
     const [avatarUri, setAvatarUri] = useState(null);
+    const [profileData, setProfileData] = useState(null);
+    const [accepting, setAccepting] = useState(false);
+
+    useFocusEffect(
+        useCallback(() => {
+            fetchProfile();
+        }, [])
+    );
+
+    const fetchProfile = async () => {
+        try {
+            const data = await getRequest("/auth/profile");
+            setProfileData(data);
+        } catch (e) {
+            console.log(e);
+        }
+    };
+
+    const handleAcceptRequest = async (tripId) => {
+        setAccepting(true);
+        try {
+            await postRequest("/auth/accept", { tripId });
+            Alert.alert("Success", "You have joined the trip!");
+            fetchProfile();
+        } catch (e) {
+            Alert.alert("Error", e.message || "Could not accept");
+        } finally {
+            setAccepting(false);
+        }
+    };
 
     useEffect(() => {
         const loadAvatar = async () => {
-            const uri = await AsyncStorage.getItem("user_avatar");
+            if (!user) return;
+            const key = `user_avatar_${user.email || user._id}`;
+            const uri = await AsyncStorage.getItem(key);
             if (uri) setAvatarUri(uri);
         };
         loadAvatar();
-    }, []);
+    }, [user]);
 
     const uploadImageToServer = async (uri) => {
         try {
@@ -41,7 +74,8 @@ export default function Profile() {
             const res = await uploadMedia("/auth/avatar", formData);
             const serverUrl = `${BASE_DOMAIN}${res.avatar}`;
             setAvatarUri(serverUrl);
-            await AsyncStorage.setItem("user_avatar", serverUrl);
+            const key = `user_avatar_${user?.email || user?._id}`;
+            await AsyncStorage.setItem(key, serverUrl);
             Alert.alert("Success", "Profile photo synced with Database!");
         } catch (e) {
             console.error("Avatar upload error:", e);
@@ -119,8 +153,8 @@ export default function Profile() {
 
                 <View style={[styles.profileCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
                     <Pressable onPress={handlePickImage} style={[styles.avatar, { backgroundColor: colors.primary + "20" }]}>
-                        {avatarUri ? (
-                            <Image source={{ uri: avatarUri }} style={styles.avatarImg} />
+                        {avatarUri || user?.avatar ? (
+                            <Image source={{ uri: avatarUri || user?.avatar }} style={styles.avatarImg} />
                         ) : (
                             <Text style={[styles.avatarText, { color: colors.primary }]}>
                                 {user?.name?.charAt(0)?.toUpperCase() || "T"}
@@ -136,7 +170,34 @@ export default function Profile() {
                         <Ionicons name="shield-checkmark" size={14} color={colors.primary} />
                         <Text style={[styles.memberText, { color: colors.primary }]}>TRIPGUARD MEMBER</Text>
                     </View>
+                    {profileData?.uniqueCode && (
+                        <View style={{ marginTop: 20, padding: 12, borderRadius: 12, backgroundColor: colors.bg, borderWidth: 1, borderColor: colors.border, width: "100%", alignItems: "center", borderStyle: "dashed" }}>
+                            <Text style={{ fontSize: 11, color: colors.textSecondary, textTransform: "uppercase", fontWeight: "600", marginBottom: 4 }}>My Unique Invite Code</Text>
+                            <Text selectable style={{ fontSize: 20, fontWeight: "800", color: colors.primary, letterSpacing: 2 }}>{profileData.uniqueCode}</Text>
+                        </View>
+                    )}
                 </View>
+
+                {profileData && profileData.tripRequests && profileData.tripRequests.length > 0 && (
+                    <View style={[styles.themeCard, { backgroundColor: colors.primary + "10", borderColor: colors.primary + "30" }]}>
+                        <Text style={{ fontSize: 16, fontWeight: "800", color: colors.primary, marginBottom: 10 }}>📬 Pending Trip Invites</Text>
+                        {profileData.tripRequests.map((req, i) => (
+                            <View key={i} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: colors.card, padding: 12, borderRadius: 12, marginBottom: 8, borderWidth: 1, borderColor: colors.border }}>
+                                <View style={{ flex: 1 }}>
+                                    <Text style={{ fontSize: 15, fontWeight: "700", color: colors.text }}>{req.tripTitle}</Text>
+                                    <Text style={{ fontSize: 12, color: colors.textSecondary, marginTop: 2 }}>Invited by: {req.inviterName}</Text>
+                                </View>
+                                <Pressable
+                                    onPress={() => handleAcceptRequest(req.tripId)}
+                                    style={{ backgroundColor: colors.primary, paddingHorizontal: 16, paddingVertical: 8, borderRadius: 8 }}
+                                    disabled={accepting}
+                                >
+                                    <Text style={{ color: "#FFF", fontWeight: "700", fontSize: 13 }}>{accepting ? "..." : "Accept"}</Text>
+                                </Pressable>
+                            </View>
+                        ))}
+                    </View>
+                )}
 
                 <View style={[styles.themeCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
                     <View style={styles.themeRow}>

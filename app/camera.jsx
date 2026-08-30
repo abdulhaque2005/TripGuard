@@ -90,7 +90,6 @@ export default function CameraScreen() {
                     <Ionicons name="close" size={24} color="#FFF" />
                 </Pressable>
 
-                {/* Mode toggle */}
                 <View style={styles.modeToggle}>
                     <Pressable
                         style={[styles.modeBtn, mode === "picture" && styles.modeBtnActive]}
@@ -155,7 +154,7 @@ export default function CameraScreen() {
                     <View style={[
                         styles.captureInner,
                         mode === "video" && { backgroundColor: "#FF3B3B" },
-                        recording && { borderRadius: 8, width: 28, height: 28 } // Square stop button
+                        recording && { borderRadius: 8, width: 28, height: 28 }
                     ]} />
                 </Pressable>
 

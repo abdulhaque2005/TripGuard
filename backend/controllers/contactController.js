@@ -3,6 +3,7 @@ const User = require("../models/User");
 const getContacts = async (req, res) => {
     try {
         const user = await User.findOne({ clerkId: req.user.clerkId });
+        if (!user) return res.json([]);
         res.json(user.emergencyContacts || []);
     } catch (error) {
         res.status(500).json({ message: "Could not fetch contacts" });
@@ -12,12 +13,11 @@ const getContacts = async (req, res) => {
 const addContact = async (req, res) => {
     try {
         const { name, phone, email } = req.body;
-
-        if (!name || !phone) {
-            return res.status(400).json({ message: "Name and phone are required" });
-        }
+        if (!name || !phone) return res.status(400).json({ message: "Name and phone are required" });
 
         const user = await User.findOne({ clerkId: req.user.clerkId });
+        if (!user) return res.status(404).json({ message: "User not found in DB" });
+
         user.emergencyContacts.push({ name, phone, email: email || "" });
         await user.save();
         const newContact = user.emergencyContacts[user.emergencyContacts.length - 1];

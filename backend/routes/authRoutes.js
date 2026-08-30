@@ -2,7 +2,7 @@ const express = require("express");
 const router = express.Router();
 const multer = require("multer");
 const path = require("path");
-const { getProfile, uploadAvatar } = require("../controllers/authController");
+const { getProfile, uploadAvatar, sendTripRequest, acceptTripRequest } = require("../controllers/authController");
 const protect = require("../middleware/authMiddleware");
 
 const storage = multer.diskStorage({
@@ -15,8 +15,9 @@ const storage = multer.diskStorage({
 });
 const upload = multer({ storage });
 
-// Clerk handles register/login — only profile endpoints remain
 router.get("/profile", protect, getProfile);
 router.post("/avatar", protect, upload.single("avatar"), uploadAvatar);
+router.post("/invite", protect, sendTripRequest);
+router.post("/accept", protect, acceptTripRequest);
 
 module.exports = router;

@@ -26,20 +26,39 @@ export default function useLocation() {
             setLocation(current.coords);
 
             try {
-                const addressResult = await Location.reverseGeocodeAsync({
+                const reversePromise = Location.reverseGeocodeAsync({
                     latitude: current.coords.latitude,
                     longitude: current.coords.longitude,
                 });
+                const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error("Timeout")), 3000));
 
-                if (addressResult.length > 0) {
+                const addressResult = await Promise.race([reversePromise, timeoutPromise]);
+
+                if (addressResult && addressResult.length > 0) {
                     const addr = addressResult[0];
                     const formatted = [addr.name, addr.street, addr.city, addr.region, addr.country]
                         .filter(Boolean)
                         .join(", ");
                     setAddress(formatted);
+                } else {
+                    throw new Error("No address result");
                 }
             } catch (geoErr) {
-                console.log("Geocoding failed:", geoErr);
+                console.log("Expo Geocoding failed, trying Nominatim fallback...");
+                try {
+                    const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${current.coords.latitude}&lon=${current.coords.longitude}`, {
+                        headers: { "User-Agent": "TripGuard/1.0" }
+                    });
+                    const data = await res.json();
+                    if (data && data.display_name) {
+                        const parts = data.display_name.split(",").slice(0, 4).join(",");
+                        setAddress(parts);
+                    } else {
+                        setAddress(`${current.coords.latitude.toFixed(4)}, ${current.coords.longitude.toFixed(4)}`);
+                    }
+                } catch (fallbackErr) {
+                    setAddress(`${current.coords.latitude.toFixed(4)}, ${current.coords.longitude.toFixed(4)}`);
+                }
             }
 
             setLoading(false);
@@ -78,6 +97,7 @@ export default function useLocation() {
     };
 
     useEffect(() => {
+        getCurrentLocation();
         return () => {
             stopWatching();
         };

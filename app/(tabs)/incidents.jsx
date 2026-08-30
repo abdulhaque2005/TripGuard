@@ -95,7 +95,6 @@ export default function Incidents() {
             };
             const incident = await postRequest("/incidents", payload);
 
-            // Handle Media Upload if applicable
             if (currentMediaUri) {
                 const formData = new FormData();
                 const filename = currentMediaUri.split('/').pop() || "upload.jpg";
@@ -106,7 +105,6 @@ export default function Incidents() {
                 formData.append('mediaType', currentMediaType);
 
                 try {
-                    // Use the centralized api.js uploadMedia so it handles base URL and auth token auto-magically
                     await uploadMedia(`/incidents/${incident._id}/media`, formData);
                 } catch (e) {
                     console.error("Media upload error:", e);

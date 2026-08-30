@@ -8,7 +8,6 @@ export default function useContacts() {
     const [permission, setPermission] = useState({ granted: false });
 
     useEffect(() => {
-        // Initial check without requesting
         (async () => {
             const { status } = await Contacts.getPermissionsAsync();
             if (status === "granted") {

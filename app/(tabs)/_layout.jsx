@@ -97,14 +97,12 @@ export default function TabLayout() {
                 }}
             />
 
-            {/* Hidden Tabs (Accessible via Hamburger Menu) */}
             <Tabs.Screen name="contacts" options={{ href: null }} />
             <Tabs.Screen name="profile" options={{ href: null }} />
         </Tabs>
     );
 }
 
-// Custom Tab Icon Component with animated Active Indicator
 function TabIcon({ name, focused, colors }) {
     return (
         <View style={styles.iconContainer}>

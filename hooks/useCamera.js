@@ -7,8 +7,7 @@ export default function useCamera() {
     const [zoom, setZoom] = useState(0);
     const [photo, setPhoto] = useState(null);
 
-    // Video specific states
-    const [mode, setMode] = useState("picture"); // picture or video
+    const [mode, setMode] = useState("picture");
     const [recording, setRecording] = useState(false);
     const [video, setVideo] = useState(null);
 

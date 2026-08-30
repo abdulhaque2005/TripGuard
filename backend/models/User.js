@@ -29,6 +29,16 @@ const userSchema = new mongoose.Schema({
             email: String,
         },
     ],
+    uniqueCode: {
+        type: String,
+        unique: true,
+        sparse: true,
+    },
+    tripRequests: [{
+        tripId: String,
+        tripTitle: String,
+        inviterName: String
+    }],
     createdAt: {
         type: Date,
         default: Date.now,

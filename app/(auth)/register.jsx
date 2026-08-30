@@ -11,7 +11,6 @@ import { useSSO } from "@clerk/expo";
 import Input from "../../components/Input";
 import PrimaryButton from "../../components/PrimaryButton";
 
-// Warm up the android browser
 export const useWarmUpBrowser = () => {
     useEffect(() => {
         void WebBrowser.warmUpAsync();
@@ -38,7 +37,6 @@ export default function Register() {
     const [pendingVerification, setPendingVerification] = useState(false);
     const [code, setCode] = useState("");
 
-    // If already signed in, redirect
     useEffect(() => {
         if (isSignedIn) {
             router.replace("/(tabs)");
@@ -67,7 +65,6 @@ export default function Register() {
                 lastName: name.split(" ").slice(1).join(" ") || undefined,
             });
 
-            // Send email verification code
             await signUp.prepareEmailAddressVerification({ strategy: "email_code" });
             setPendingVerification(true);
         } catch (err) {
@@ -119,7 +116,6 @@ export default function Register() {
         }
     }, [startSSOFlow]);
 
-    // Verification Code Screen
     if (pendingVerification) {
         return (
             <KeyboardAvoidingView
@@ -320,7 +316,6 @@ const styles = StyleSheet.create({
         fontSize: 14,
         fontWeight: "600",
     },
-    // Verification screen styles
     verifyContainer: {
         flex: 1,
         justifyContent: "center",

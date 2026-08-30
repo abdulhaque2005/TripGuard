@@ -11,7 +11,6 @@ import { useSSO } from "@clerk/expo";
 import Input from "../../components/Input";
 import PrimaryButton from "../../components/PrimaryButton";
 
-// Warm up the android browser to improve UX (Clerk recommended)
 export const useWarmUpBrowser = () => {
     useEffect(() => {
         void WebBrowser.warmUpAsync();
@@ -21,7 +20,6 @@ export const useWarmUpBrowser = () => {
     }, []);
 };
 
-// Handle redirects correctly (Clerk recommended)
 WebBrowser.maybeCompleteAuthSession();
 
 const { width, height } = Dimensions.get("window");
@@ -37,7 +35,6 @@ export default function Login() {
     const [remember, setRemember] = useState(false);
     const [loading, setLoading] = useState(false);
 
-    // If already signed in, redirect
     useEffect(() => {
         if (isSignedIn) {
             router.replace("/(tabs)");
@@ -63,7 +60,6 @@ export default function Login() {
                 await setActive({ session: result.createdSessionId });
                 router.replace("/(tabs)");
             } else {
-                // Handle additional steps if needed (e.g., 2FA)
                 console.log("Sign-in requires additional steps:", result.status);
                 Alert.alert("Info", "Additional verification required. Please check your email.");
             }
@@ -84,12 +80,9 @@ export default function Login() {
             });
 
             if (createdSessionId) {
-                // Set the session active to log the user in
                 await setSSOActive({ session: createdSessionId });
                 router.replace("/(tabs)");
             } else {
-                // If they don't have an account, the flow usually redirects to sign-up automatically,
-                // but if manual handling is needed you can guide them.
                 console.log("No session created, might need to finish sign in/up");
             }
         } catch (err) {

@@ -10,7 +10,6 @@ export function AuthProvider({ children }) {
 
     const loading = !userLoaded || !authLoaded;
 
-    // Wire Clerk's getToken to the API service for authenticated requests
     useEffect(() => {
         if (isSignedIn && getToken) {
             setClerkTokenGetter(getToken);
@@ -19,17 +18,20 @@ export function AuthProvider({ children }) {
         }
     }, [isSignedIn, getToken]);
 
-    // Build a user object compatible with the rest of the app
+    const displayName = clerkUser?.fullName || clerkUser?.firstName || clerkUser?.primaryEmailAddress?.emailAddress?.split("@")[0] || "Explorer";
+    const userEmail = clerkUser?.primaryEmailAddress?.emailAddress || "";
+    const seed = userEmail || clerkUser?.id || displayName;
+    const userAvatar = clerkUser?.imageUrl || `https://ui-avatars.com/api/?name=${encodeURIComponent(displayName)}&background=random&color=fff&bold=true&length=2`;
+
     const user = isSignedIn && clerkUser
         ? {
             _id: clerkUser.id,
-            name: clerkUser.fullName || clerkUser.firstName || "Traveller",
+            name: displayName,
             email: clerkUser.primaryEmailAddress?.emailAddress || "",
-            avatar: clerkUser.imageUrl || "",
+            avatar: userAvatar,
         }
         : null;
 
-    // Token getter for API calls (returns Clerk session JWT)
     const token = isSignedIn ? "clerk-managed" : null;
 
     const logout = async () => {
@@ -40,9 +42,7 @@ export function AuthProvider({ children }) {
         }
     };
 
-    // login is no longer needed (Clerk handles it via useSignIn), but kept for backward compat
     const login = async () => {
-        // No-op: Clerk handles sign-in via useSignIn hook
     };
 
     return (

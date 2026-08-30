@@ -34,7 +34,6 @@ export default function PrimaryButton({ title, onPress, loading, variant = "prim
         );
     }
 
-    // Modern deep gradient button
     let gradColors = danger ? ["#DC2626", "#991B1B"] : ["#FF6B6B", "#EF4444"];
 
     return (

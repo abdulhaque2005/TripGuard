@@ -14,7 +14,7 @@ export default function Settings() {
     const [form, setForm] = useState({
         name: user?.name || "",
         email: user?.email || "",
-        trustedPhone: "", // Assuming trusted person number wasn't globally stored yet
+        trustedPhone: "",
         currentPassword: "",
         newPassword: ""
     });
@@ -22,7 +22,6 @@ export default function Settings() {
 
     const handleSave = async () => {
         setLoading(true);
-        // Simulate an API call to save user profile changes
         setTimeout(() => {
             setLoading(false);
             Alert.alert("Success", "Settings updated successfully!");

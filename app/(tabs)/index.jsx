@@ -1,13 +1,13 @@
-import { View, Text, ScrollView, Pressable, FlatList, StyleSheet, ImageBackground, Image, Modal, Alert, KeyboardAvoidingView, Platform } from "react-native";
+import { View, Text, ScrollView, Pressable, FlatList, StyleSheet, ImageBackground, Image, Modal, Alert, KeyboardAvoidingView, Platform, Animated, Dimensions } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { router, useFocusEffect } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useTheme } from "../../context/ThemeContext";
 import { useAuth } from "../../context/AuthContext";
-import { getRequest, postRequest } from "../../services/api";
+import { getRequest, postRequest, BASE_DOMAIN } from "../../services/api";
 import Input from "../../components/Input";
 import LocationSearchInput from "../../components/LocationSearchInput";
 import PrimaryButton from "../../components/PrimaryButton";
@@ -20,11 +20,15 @@ export default function Home() {
     const { user } = useAuth();
     const { location, address, getCurrentLocation, loading: locLoading } = useLocation();
     const [activeTrip, setActiveTrip] = useState(null);
+    const [userTrips, setUserTrips] = useState([]);
     const [recentIncidents, setRecentIncidents] = useState([]);
     const [avatarUri, setAvatarUri] = useState(null);
     const [onboardingVisible, setOnboardingVisible] = useState(false);
     const [onboardingForm, setOnboardingForm] = useState({ name: "", phone: "", email: "" });
     const [creatingTrip, setCreatingTrip] = useState(false);
+    const [savingContact, setSavingContact] = useState(false);
+    const [menuVisible, setMenuVisible] = useState(false);
+    const scrollX = useRef(new Animated.Value(0)).current;
 
     const handleCreateSuggestedTrip = async () => {
         if (!selectedSuggested) return;
@@ -47,15 +51,33 @@ export default function Home() {
             setCreatingTrip(false);
         }
     };
-    const [savingContact, setSavingContact] = useState(false);
-    const [menuVisible, setMenuVisible] = useState(false); // Hamburger menu state
 
     useFocusEffect(
         useCallback(() => {
-            AsyncStorage.getItem("user_avatar").then(uri => {
-                if (uri) setAvatarUri(uri);
-            });
-        }, [])
+            const fetchDbProfile = async () => {
+                try {
+                    const profileData = await getRequest("/auth/profile");
+                    if (profileData && profileData.avatar) {
+                        const fullUri = profileData.avatar.startsWith("http") ? profileData.avatar : `${BASE_DOMAIN}${profileData.avatar}`;
+                        setAvatarUri(fullUri);
+                    } else if (user) {
+                        const key = `user_avatar_${user.email || user._id}`;
+                        AsyncStorage.getItem(key).then(savedUri => {
+                            if (savedUri) setAvatarUri(savedUri);
+                        });
+                    }
+                } catch (e) {
+                    // fallback to clerk/local
+                    if (user) {
+                        const key = `user_avatar_${user.email || user._id}`;
+                        AsyncStorage.getItem(key).then(savedUri => {
+                            if (savedUri) setAvatarUri(savedUri);
+                        });
+                    }
+                }
+            };
+            fetchDbProfile();
+        }, [user])
     );
 
     useEffect(() => {
@@ -71,6 +93,7 @@ export default function Home() {
             }
 
             const trips = await getRequest("/trips");
+            setUserTrips(trips);
             const active = trips.find((t) => t.status === "active");
             if (active) setActiveTrip(active);
 
@@ -120,62 +143,38 @@ export default function Home() {
             from: "Delhi", to: "Manali",
             days: "4 Days, 3 Nights", budget: "₹12,500",
             desc: "Experience the snow-capped mountains of Solang Valley, Rohtang Pass, and cozy aesthetic cafes in Old Manali.",
-            image: "https://images.unsplash.com/photo-1626621341517-bbf3d9990a23?q=80&w=800&auto=format&fit=crop"
+            image: require("../../assets/images/suggestions/real_manali_1788085230921.png")
         },
         {
             from: "Mumbai", to: "Goa",
             days: "5 Days, 4 Nights", budget: "₹18,000",
             desc: "Relax on the sunny beaches of Baga, enjoy vibrant nightlife, and explore the historic churches of Old Goa.",
-            image: "https://images.unsplash.com/photo-1512343879784-a960bf40e7f2?q=80&w=800&auto=format&fit=crop"
+            image: require("../../assets/images/suggestions/real_goa_1788085370249.png")
         },
         {
             from: "Bangalore", to: "Coorg",
             days: "3 Days, 2 Nights", budget: "₹8,000",
             desc: "Lush green coffee plantations, beautiful Abbey Falls, and a perfect weekend getaway in the 'Scotland of India'.",
-            image: "https://images.unsplash.com/photo-1596522527618-382a5cfa7975?q=80&w=800&auto=format&fit=crop"
+            image: require("../../assets/images/suggestions/real_coorg_1788085385637.png")
         },
         {
             from: "Jaipur", to: "Udaipur",
             days: "4 Days, 3 Nights", budget: "₹15,000",
             desc: "Explore the City of Lakes. Visit the majestic City Palace, take a boat ride on Lake Pichola, and admire the royal architecture.",
-            image: "https://images.unsplash.com/photo-1615836245337-f589a19c5be4?q=80&w=800&auto=format&fit=crop"
+            image: require("../../assets/images/suggestions/real_udaipur_1788085400688.png")
         },
         {
             from: "Chennai", to: "Pondicherry",
             days: "3 Days, 2 Nights", budget: "₹7,500",
             desc: "Wander through the French Quarter, spend a peaceful evening at Promenade Beach, and cycle around Auroville.",
-            image: "https://images.unsplash.com/photo-1582510003544-77e7a5522d05?q=80&w=800&auto=format&fit=crop"
+            image: require("../../assets/images/suggestions/real_pondicherry_1788085415212.png")
         },
         {
             from: "Kochi", to: "Munnar",
             days: "4 Days, 3 Nights", budget: "₹10,500",
             desc: "Get lost in the misty tea gardens, visit Mattupetty Dam, and spot diverse wildlife at Eravikulam National Park.",
-            image: "https://images.unsplash.com/photo-1593693397690-362cb9666c6b?q=80&w=800&auto=format&fit=crop"
-        },
-        {
-            from: "Kolkata", to: "Darjeeling",
-            days: "5 Days, 4 Nights", budget: "₹14,000",
-            desc: "Witness the magnificent sunrise over Kanchenjunga from Tiger Hill, and take a ride on the iconic Himalayan Toy Train.",
-            image: "https://images.unsplash.com/photo-1627883204910-c4be1bd95e6f?q=80&w=800&auto=format&fit=crop"
-        },
-        {
-            from: "Chandigarh", to: "Shimla",
-            days: "3 Days, 2 Nights", budget: "₹9,000",
-            desc: "Stroll along the historic Mall Road, visit the Jakhu Temple, and experience the classic charm of the 'Queen of Hills'.",
-            image: "https://images.unsplash.com/photo-1525992983796-0309995c65ea?q=80&w=800&auto=format&fit=crop"
-        },
-        {
-            from: "Ahmedabad", to: "Kutch",
-            days: "4 Days, 3 Nights", budget: "₹13,500",
-            desc: "Marvel at the vast white salt desert of the Rann of Kutch, enjoy cultural performances, and camp under the starry night sky.",
-            image: "https://images.unsplash.com/photo-1586526744884-6330ce148ab0?q=80&w=800&auto=format&fit=crop"
-        },
-        {
-            from: "Dehradun", to: "Rishikesh",
-            days: "2 Days, 1 Night", budget: "₹5,000",
-            desc: "Experience thrilling white water river rafting, attend the spiritual Ganga Aarti at Triveni Ghat, and explore vibrant ashrams.",
-            image: "https://images.unsplash.com/photo-1589148011218-c290233eaace?q=80&w=800&auto=format&fit=crop"
-        },
+            image: require("../../assets/images/suggestions/real_munnar_1788085427472.png")
+        }
     ];
 
     const hamburgerMenuItems = [
@@ -216,13 +215,15 @@ export default function Home() {
                                         </View>
                                     </View>
                                 </View>
-                                {avatarUri ? (
-                                    <Image source={{ uri: avatarUri }} style={{ width: 44, height: 44, borderRadius: 22 }} />
-                                ) : (
-                                    <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: colors.primary + "20", alignItems: 'center', justifyContent: 'center' }}>
-                                        <Text style={{ fontSize: 18, fontWeight: '700', color: colors.primary }}>{user?.name?.charAt(0)?.toUpperCase() || "T"}</Text>
-                                    </View>
-                                )}
+                                <Pressable onPress={() => router.push("/(tabs)/profile")}>
+                                    {avatarUri || user?.avatar ? (
+                                        <Image source={{ uri: avatarUri || user?.avatar }} style={{ width: 44, height: 44, borderRadius: 22 }} />
+                                    ) : (
+                                        <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: colors.primary + "20", alignItems: 'center', justifyContent: 'center' }}>
+                                            <Text style={{ fontSize: 18, fontWeight: '700', color: colors.primary }}>{user?.name?.charAt(0)?.toUpperCase() || "T"}</Text>
+                                        </View>
+                                    )}
+                                </Pressable>
                             </View>
                             <Pressable onPress={() => router.push("/(tabs)/trips")}>
                                 <View style={[styles.searchPill, { backgroundColor: colors.card, borderColor: colors.border }]}>
@@ -234,45 +235,82 @@ export default function Home() {
                     </ImageBackground>
                 </View>
 
-                <View style={{ paddingHorizontal: 20 }}>
-                    {activeTrip && (
-                        <Pressable
-                            onPress={() => router.push(`/trip/${activeTrip._id}`)}
-                            style={({ pressed }) => [
-                                { transform: [{ scale: pressed ? 0.98 : 1 }] },
-                                { marginBottom: 20 }
-                            ]}
-                        >
-                            <LinearGradient
-                                colors={[colors.primary, "#4F46E5"]}
-                                start={{ x: 0, y: 0 }}
-                                end={{ x: 1, y: 1 }}
-                                style={styles.tripCard}
-                            >
-                                <View style={styles.tripHeader}>
-                                    <View style={{ backgroundColor: "rgba(255,255,255,0.2)", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 }}>
-                                        <Text style={{ color: "#FFF", fontSize: 10, fontWeight: "800", letterSpacing: 1 }}>CURRENT TRIP</Text>
-                                    </View>
-                                    <View style={{ backgroundColor: "rgba(255,255,255,0.2)", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 }}>
-                                        <Text style={{ color: "#FFF", fontSize: 10, fontWeight: "bold" }}>ACTIVE</Text>
-                                    </View>
-                                </View>
-                                <Text style={[styles.tripTitle, { color: "#FFF", fontSize: 26 }]}>{activeTrip.title}</Text>
-                                <View style={styles.tripMeta}>
-                                    <Ionicons name="location" size={16} color="#FFF" style={{ opacity: 0.8 }} />
-                                    <Text style={[styles.tripDest, { color: "#FFF", fontSize: 16, opacity: 0.9 }]}>
-                                        {activeTrip.destination}
-                                    </Text>
-                                </View>
-                                <View style={styles.tripMeta}>
-                                    <Ionicons name="calendar-outline" size={16} color="#FFF" style={{ opacity: 0.8 }} />
-                                    <Text style={[styles.tripDateText, { color: "#FFF", opacity: 0.9 }]}>
-                                        {formatDate(activeTrip.startDate)} — {formatDate(activeTrip.endDate)}
-                                    </Text>
-                                </View>
-                            </LinearGradient>
-                        </Pressable>
+                <View style={{ marginTop: -15, marginBottom: 20 }}>
+                    {userTrips.length > 0 && (
+                        <>
+                            <Text style={[styles.sectionTitle, { color: colors.text, paddingHorizontal: 20, marginBottom: 15 }]}>Your Trips</Text>
+                            <Animated.FlatList
+                                data={userTrips}
+                                keyExtractor={(t) => t._id}
+                                horizontal
+                                showsHorizontalScrollIndicator={false}
+                                snapToInterval={Dimensions.get("window").width * 0.85 + 20}
+                                decelerationRate="fast"
+                                contentContainerStyle={{ paddingHorizontal: 20, gap: 15 }}
+                                onScroll={Animated.event(
+                                    [{ nativeEvent: { contentOffset: { x: scrollX } } }],
+                                    { useNativeDriver: true }
+                                )}
+                                renderItem={({ item, index }) => {
+                                    const inputRange = [
+                                        (index - 1) * (Dimensions.get("window").width * 0.85 + 20),
+                                        index * (Dimensions.get("window").width * 0.85 + 20),
+                                        (index + 1) * (Dimensions.get("window").width * 0.85 + 20),
+                                    ];
+                                    const scale = scrollX.interpolate({
+                                        inputRange,
+                                        outputRange: [0.92, 1, 0.92],
+                                        extrapolate: "clamp",
+                                    });
+                                    const opacity = scrollX.interpolate({
+                                        inputRange,
+                                        outputRange: [0.7, 1, 0.7],
+                                        extrapolate: "clamp",
+                                    });
+
+                                    return (
+                                        <Animated.View style={{ transform: [{ scale }], opacity, width: Dimensions.get("window").width * 0.85 }}>
+                                            <Pressable
+                                                onPress={() => router.push(`/trip/${item._id}`)}
+                                                style={({ pressed }) => [
+                                                    { transform: [{ scale: pressed ? 0.96 : 1 }] }
+                                                ]}
+                                            >
+                                                <LinearGradient
+                                                    colors={item.status === 'active' ? [colors.primary, "#4F46E5"] : [colors.card, colors.bg]}
+                                                    start={{ x: 0, y: 0 }}
+                                                    end={{ x: 1, y: 1 }}
+                                                    style={[styles.tripCard, item.status !== 'active' && { borderWidth: 1, borderColor: colors.border }]}
+                                                >
+                                                    <View style={styles.tripHeader}>
+                                                        <View style={{ backgroundColor: item.status === 'active' ? "rgba(255,255,255,0.2)" : colors.border, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 }}>
+                                                            <Text style={{ color: item.status === 'active' ? "#FFF" : colors.text, fontSize: 10, fontWeight: "800", letterSpacing: 1 }}>{item.status === 'active' ? 'ACTIVE TRIP' : 'PLANNED'}</Text>
+                                                        </View>
+                                                    </View>
+                                                    <Text style={[styles.tripTitle, { color: item.status === 'active' ? "#FFF" : colors.text, fontSize: 24 }]} numberOfLines={1}>{item.title}</Text>
+                                                    <View style={styles.tripMeta}>
+                                                        <Ionicons name="location" size={16} color={item.status === 'active' ? "#FFF" : colors.textSecondary} style={{ opacity: 0.8 }} />
+                                                        <Text style={[styles.tripDest, { color: item.status === 'active' ? "#FFF" : colors.textSecondary, fontSize: 16, opacity: 0.9 }]} numberOfLines={1}>
+                                                            {item.destination}
+                                                        </Text>
+                                                    </View>
+                                                    <View style={styles.tripMeta}>
+                                                        <Ionicons name="calendar-outline" size={16} color={item.status === 'active' ? "#FFF" : colors.textSecondary} style={{ opacity: 0.8 }} />
+                                                        <Text style={[styles.tripDateText, { color: item.status === 'active' ? "#FFF" : colors.textSecondary, opacity: 0.9 }]}>
+                                                            {formatDate(item.startDate)} — {formatDate(item.endDate)}
+                                                        </Text>
+                                                    </View>
+                                                </LinearGradient>
+                                            </Pressable>
+                                        </Animated.View>
+                                    );
+                                }}
+                            />
+                        </>
                     )}
+                </View>
+
+                <View style={{ paddingHorizontal: 20 }}>
 
 
 
@@ -295,7 +333,7 @@ export default function Home() {
                                     }
                                 ]}
                             >
-                                <Image source={{ uri: route.image }} style={{ width: "100%", height: 160 }} />
+                                <Image source={route.image} style={{ width: "100%", height: 160 }} />
                                 <View style={{ padding: 18 }}>
                                     <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6 }}>
                                         <Text style={[{ color: colors.text, fontSize: 20, fontWeight: "900" }]}>{route.from}</Text>
@@ -366,16 +404,19 @@ export default function Home() {
                 <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.5)", flexDirection: "row" }}>
                     {/* Drawer on the LEFT */}
                     <View style={{ width: "75%", backgroundColor: colors.bg, height: "100%", padding: 24, paddingTop: 60, borderTopRightRadius: 24, borderBottomRightRadius: 24 }}>
-                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 40 }}>
-                            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                                {avatarUri ? (
-                                    <Image source={{ uri: avatarUri }} style={{ width: 44, height: 44, borderRadius: 22, marginRight: 12 }} />
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 30 }}>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, marginRight: 10 }}>
+                                {avatarUri || user?.avatar ? (
+                                    <Image source={{ uri: avatarUri || user?.avatar }} style={{ width: 48, height: 48, borderRadius: 24, marginRight: 12 }} />
                                 ) : (
-                                    <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: colors.primary + "20", alignItems: 'center', justifyContent: 'center', marginRight: 12 }}>
-                                        <Text style={{ fontSize: 18, fontWeight: '700', color: colors.primary }}>{user?.name?.charAt(0)?.toUpperCase() || "T"}</Text>
+                                    <View style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: colors.primary + "20", alignItems: 'center', justifyContent: 'center', marginRight: 12 }}>
+                                        <Text style={{ fontSize: 20, fontWeight: '700', color: colors.primary }}>{user?.name?.charAt(0)?.toUpperCase() || "U"}</Text>
                                     </View>
                                 )}
-                                <Text style={{ fontSize: 20, fontWeight: '800', color: colors.text }}>Menu</Text>
+                                <View style={{ flex: 1 }}>
+                                    <Text style={{ fontSize: 18, fontWeight: '800', color: colors.text }} numberOfLines={1}>{user?.name || "Explorer"}</Text>
+                                    <Text style={{ fontSize: 12, fontWeight: '500', color: colors.textSecondary }} numberOfLines={1}>{user?.email || ""}</Text>
+                                </View>
                             </View>
                             <Pressable onPress={() => setMenuVisible(false)}>
                                 <Ionicons name="close" size={28} color={colors.textSecondary} />

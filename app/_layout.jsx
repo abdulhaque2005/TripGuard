@@ -19,7 +19,6 @@ if (!publishableKey) {
     );
 }
 
-// Keep root layout rendering until fonts are loaded
 SplashScreen.preventAutoHideAsync().catch(() => { });
 
 function RouteGuard() {

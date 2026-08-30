@@ -1,6 +1,7 @@
-import { View, Text, TextInput, Pressable, FlatList, StyleSheet, ActivityIndicator } from "react-native";
+import { View, Text, TextInput, Pressable, StyleSheet, ActivityIndicator } from "react-native";
 import { useState, useRef, useCallback } from "react";
 import { Ionicons } from "@expo/vector-icons";
+import * as Location from "expo-location";
 import { useTheme } from "../context/ThemeContext";
 
 export default function LocationSearchInput({ label, value, onSelect, placeholder, icon = "location-outline", zIndex = 1 }) {
@@ -11,10 +12,55 @@ export default function LocationSearchInput({ label, value, onSelect, placeholde
     const [showResults, setShowResults] = useState(false);
     const debounceRef = useRef(null);
 
+    const handleUseCurrentLocation = async () => {
+        setLoading(true);
+        setShowResults(false);
+        try {
+            const { status } = await Location.requestForegroundPermissionsAsync();
+            if (status !== "granted") {
+                setQuery("Permission Denied");
+                onSelect("");
+                setLoading(false);
+                return;
+            }
+
+            const current = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
+            const lat = current.coords.latitude;
+            const lon = current.coords.longitude;
+
+            let realAddressName = "";
+            try {
+                const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}`, {
+                    headers: { "User-Agent": "TripGuard/1.0", "Accept-Language": "en" }
+                });
+                const data = await res.json();
+                if (data && data.display_name) {
+                    const parts = data.display_name.split(",");
+                    realAddressName = parts.slice(0, 3).join(",").trim();
+                }
+            } catch (e) {
+                console.log("Reverse geocode fetch failed:", e);
+            }
+
+            if (!realAddressName) {
+                realAddressName = `${lat.toFixed(4)}, ${lon.toFixed(4)}`;
+            }
+
+            setQuery(realAddressName);
+            onSelect(realAddressName);
+        } catch (err) {
+            console.log("Current location error:", err);
+            setQuery("Current Location");
+            onSelect("Current Location");
+        } finally {
+            setLoading(false);
+        }
+    };
+
     const searchLocation = useCallback(async (text) => {
         if (text.length < 3) {
             setResults([]);
-            if (text.length === 0) setShowResults(true); // Show "Current Location" when empty
+            if (text.length === 0) setShowResults(true);
             else setShowResults(false);
             return;
         }
@@ -54,9 +100,8 @@ export default function LocationSearchInput({ label, value, onSelect, placeholde
 
     const handleChangeText = (text) => {
         setQuery(text);
-        onSelect(text); // Update parent immediately with typed text
+        onSelect(text);
 
-        // Debounce the API call
         if (debounceRef.current) clearTimeout(debounceRef.current);
         debounceRef.current = setTimeout(() => {
             searchLocation(text);
@@ -100,11 +145,7 @@ export default function LocationSearchInput({ label, value, onSelect, placeholde
                 }
             ]}>
                 <Pressable
-                    onPress={() => {
-                        setQuery("Current Location");
-                        onSelect("Current Location");
-                        setShowResults(false);
-                    }}
+                    onPress={handleUseCurrentLocation}
                     style={styles.iconWrapper}
                 >
                     <Ionicons name={icon} size={20} color={showResults ? colors.primary : colors.primaryDark} />
@@ -136,11 +177,7 @@ export default function LocationSearchInput({ label, value, onSelect, placeholde
                 <View style={[styles.dropdown, { backgroundColor: colors.card, borderColor: colors.border }]}>
                     {query.length === 0 ? (
                         <Pressable
-                            onPress={() => {
-                                setQuery("Current Location");
-                                onSelect("Current Location");
-                                setShowResults(false);
-                            }}
+                            onPress={handleUseCurrentLocation}
                             style={({ pressed }) => [
                                 styles.resultItem,
                                 { backgroundColor: pressed ? colors.primary + "10" : "transparent" }
@@ -159,13 +196,10 @@ export default function LocationSearchInput({ label, value, onSelect, placeholde
                             </View>
                         </Pressable>
                     ) : (
-                        <FlatList
-                            data={results}
-                            keyExtractor={(item) => item.id}
-                            keyboardShouldPersistTaps="handled"
-                            nestedScrollEnabled
-                            renderItem={({ item }) => (
+                        <View>
+                            {results.map((item) => (
                                 <Pressable
+                                    key={item.id}
                                     onPress={() => handleSelectResult(item)}
                                     style={({ pressed }) => [
                                         styles.resultItem,
@@ -184,8 +218,8 @@ export default function LocationSearchInput({ label, value, onSelect, placeholde
                                         </Text>
                                     </View>
                                 </Pressable>
-                            )}
-                        />
+                            ))}
+                        </View>
                     )}
                 </View>
             )}

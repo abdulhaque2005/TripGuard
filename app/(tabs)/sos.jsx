@@ -7,24 +7,27 @@ import { useTheme } from "../../context/ThemeContext";
 import { useAuth } from "../../context/AuthContext";
 import { getRequest, postRequest, uploadMedia, BASE_DOMAIN } from "../../services/api";
 import { CameraView, useCameraPermissions, useMicrophonePermissions } from "expo-camera";
+import * as Location from "expo-location";
+import * as FileSystem from "expo-file-system";
 import useLocation from "../../hooks/useLocation";
 import PrimaryButton from "../../components/PrimaryButton";
 import ConfirmationModal from "../../components/ConfirmationModal";
 
 export default function Emergency() {
     const { colors } = useTheme();
-    const { user } = useAuth();
+    const { user, getToken } = useAuth();
     const { location, address, getCurrentLocation } = useLocation();
     const [confirmed, setConfirmed] = useState(false);
     const [showConfirm, setShowConfirm] = useState(false);
     const [loading, setLoading] = useState(false);
+    const [statusText, setStatusText] = useState("");
     const [sosData, setSosData] = useState(null);
     const pulseAnim = useRef(new Animated.Value(1)).current;
 
     const [camPermission, requestCamPermission] = useCameraPermissions();
     const [micPermission, requestMicPermission] = useMicrophonePermissions();
     const cameraRef = useRef(null);
-    const [camMode, setCamMode] = useState("video");
+    const [camMode, setCamMode] = useState("picture");
     const [camFacing, setCamFacing] = useState("back");
 
     useEffect(() => {
@@ -34,161 +37,252 @@ export default function Emergency() {
                 Animated.timing(pulseAnim, { toValue: 1, duration: 1000, useNativeDriver: true }),
             ])
         ).start();
+
+        if (!camPermission?.granted) requestCamPermission();
+        if (!micPermission?.granted) requestMicPermission();
     }, []);
 
+    const captureEvidenceFiles = async () => {
+        let retries = 0;
+        while (!cameraRef.current && retries < 8) {
+            await new Promise(r => setTimeout(r, 250));
+            retries++;
+        }
+
+        if (!cameraRef.current) {
+            console.log("Camera ref unavailable for media capture.");
+            return [];
+        }
+
+        const mediaList = [];
+        try {
+            // Photo capture - Back
+            setCamFacing("back");
+            setCamMode("picture");
+            await new Promise(r => setTimeout(r, 600));
+            if (cameraRef.current && typeof cameraRef.current.takePictureAsync === "function") {
+                const photo = await cameraRef.current.takePictureAsync({ quality: 0.4, skipProcessing: true }).catch(e => null);
+                if (photo?.uri) mediaList.push({ uri: photo.uri, type: "image/jpeg", name: "sos_back.jpg" });
+            }
+
+            // Photo capture - Front
+            setCamFacing("front");
+            await new Promise(r => setTimeout(r, 800));
+            if (cameraRef.current && typeof cameraRef.current.takePictureAsync === "function") {
+                const photoFront = await cameraRef.current.takePictureAsync({ quality: 0.4, skipProcessing: true }).catch(e => null);
+                if (photoFront?.uri) mediaList.push({ uri: photoFront.uri, type: "image/jpeg", name: "sos_front.jpg" });
+            }
+
+            // Video capture - Back (6 seconds)
+            setCamFacing("back");
+            setCamMode("video");
+            await new Promise(r => setTimeout(r, 800));
+            if (cameraRef.current && typeof cameraRef.current.recordAsync === "function") {
+                const vidPromise = cameraRef.current.recordAsync({ maxDuration: 6 }).catch(e => null);
+                setTimeout(() => {
+                    try { cameraRef.current?.stopRecording(); } catch (e) { }
+                }, 5500);
+
+                const video = await vidPromise;
+                if (video?.uri) {
+                    mediaList.push({ uri: video.uri, type: "video/mp4", name: "sos_video.mp4" });
+                }
+            }
+        } catch (err) {
+            console.log("Evidence capture warning:", err.message);
+        }
+        return mediaList;
+    };
+
+    // 2. Upload captured evidence to server
+    const uploadEvidenceFiles = async (files) => {
+        if (!files || files.length === 0) return [];
+        let tokenStr = "";
+        try {
+            if (getToken) {
+                tokenStr = await getToken();
+            }
+        } catch (e) { }
+
+        const uploadPromises = files.map(file => {
+            const formData = new FormData();
+            const filename = file.uri.split('/').pop() || "media.jpg";
+            formData.append("media", {
+                uri: file.uri,
+                name: filename,
+                type: file.type || "image/jpeg",
+            });
+
+            return fetch(`${BASE_DOMAIN}/api/incidents/upload`, {
+                method: "POST",
+                headers: {
+                    Accept: "application/json",
+                    ...(tokenStr ? { Authorization: `Bearer ${tokenStr}` } : {})
+                },
+                body: formData
+            }).then(async (res) => {
+                if (!res.ok) {
+                    console.log("Fetch upload non-200:", res.status);
+                    return null;
+                }
+                const data = await res.json();
+                return data;
+            }).catch(err => {
+                console.log("File system upload error:", err.message || err);
+                return null;
+            });
+        });
+
+        const results = await Promise.all(uploadPromises);
+        return results.map(res => {
+            const url = res?.url || res?.mediaUrl || res?.media;
+            return url ? `${BASE_DOMAIN}${url}` : null;
+        }).filter(Boolean);
+    };
+
+    // 3. Main SOS Trigger Function
     const triggerSOS = async () => {
         if (loading) return;
         setShowConfirm(false);
         setLoading(true);
+        setStatusText("Initializing Emergency Protocol...");
 
         try {
-            // Check Camera permissions before starting
+            // STEP A: Camera & Mic permission
             let hasPerms = (camPermission?.granted && micPermission?.granted);
             if (!hasPerms) {
                 const c = await requestCamPermission();
                 const m = await requestMicPermission();
-                hasPerms = c.granted && m.granted;
+                hasPerms = c?.granted && m?.granted;
             }
 
-            let evidenceAttached = false;
-            if (hasPerms && cameraRef.current) {
-                try {
-                    // Safe timeout wrapper for camera to prevent native unresponsiveness
-                    const withTimeout = (promise, ms, name) =>
-                        Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(new Error(`${name} Timeout`)), ms))]);
-
-                    // 1. BACK PHOTO
-                    setCamFacing("back");
-                    setCamMode("picture");
-                    await new Promise(r => setTimeout(r, 600)); // wait for lens flip and layout
-                    const backPhoto = await withTimeout(cameraRef.current.takePictureAsync({ quality: 0.3, skipProcessing: true }), 3000, "BackPhoto").catch(() => null);
-
-                    // 2. BACK VIDEO
-                    setCamMode("video");
-                    await new Promise(r => setTimeout(r, 300));
-                    const backVideoPromise = cameraRef.current.recordAsync();
-                    setTimeout(() => { try { cameraRef.current?.stopRecording(); } catch (e) { } }, 3000); // 3 sec 
-                    const backVideo = await withTimeout(backVideoPromise, 5000, "BackVideo").catch(() => null);
-
-                    // 3. FRONT PHOTO
-                    setCamFacing("front");
-                    setCamMode("picture");
-                    await new Promise(r => setTimeout(r, 600)); // wait for lens flip and layout
-                    const frontPhoto = await withTimeout(cameraRef.current.takePictureAsync({ quality: 0.3, skipProcessing: true }), 3000, "FrontPhoto").catch(() => null);
-
-                    // 4. FRONT VIDEO
-                    setCamMode("video");
-                    await new Promise(r => setTimeout(r, 300));
-                    const frontVideoPromise = cameraRef.current.recordAsync();
-                    setTimeout(() => { try { cameraRef.current?.stopRecording(); } catch (e) { } }, 3000); // 3 sec
-                    const frontVideo = await withTimeout(frontVideoPromise, 5000, "FrontVideo").catch(() => null);
-
-                    // 5. ULTRA FAST CONCURRENT DYNAMIC UPLOADS
-                    const activeMediaList = [backPhoto, frontPhoto, backVideo, frontVideo].filter(Boolean);
-
-                    const uploadPromises = activeMediaList.map((media, idx) => {
-                        const ext = media.uri.split('.').pop() || 'jpg';
-                        let mime = 'image/jpeg';
-                        if (ext.toLowerCase() === 'png') mime = 'image/png';
-                        if (ext.toLowerCase() === 'mp4') mime = 'video/mp4';
-                        if (ext.toLowerCase() === 'mov') mime = 'video/quicktime';
-
-                        const prefix = idx === 0 ? "back_photo" : idx === 1 ? "front_photo" : idx === 2 ? "back_vid" : "front_vid";
-                        const form = new FormData();
-                        form.append('media', { uri: media.uri, name: `sos_${prefix}.${ext}`, type: mime });
-                        return uploadMedia('/incidents/upload', form).catch(() => null);
-                    });
-
-                    const uploadResults = await Promise.all(uploadPromises);
-
-                    evidenceAttached = uploadResults.map(res => {
-                        const url = res?.url || res?.mediaUrl || res?.media;
-                        return url ? `${BASE_DOMAIN}${url}` : null;
-                    }).filter(Boolean);
-
-                } catch (e) {
-                    console.log("Failed to capture or upload evidence automatically:", e.message);
-                } finally {
-                    setCamMode("video");
+            // STEP B: Evidence Capture & Upload
+            let evidenceUrls = [];
+            if (hasPerms) {
+                setStatusText("Capturing evidence media...");
+                const files = await captureEvidenceFiles();
+                if (files.length > 0) {
+                    setStatusText("Uploading evidence files...");
+                    evidenceUrls = await uploadEvidenceFiles(files);
                 }
             }
 
-            let coords = null;
+            // STEP C: Real GPS Location
+            setStatusText("Fetching real GPS location...");
+            let realLat = location?.latitude;
+            let realLng = location?.longitude;
+            let realAddressStr = address;
+
             try {
-                coords = await Promise.race([
-                    getCurrentLocation(),
-                    new Promise(resolve => setTimeout(() => resolve(null), 5000))
-                ]);
+                const freshCoords = await getCurrentLocation();
+                if (freshCoords) {
+                    realLat = freshCoords.latitude;
+                    realLng = freshCoords.longitude;
+                }
             } catch (e) {
-                console.log("Location fetch error", e);
+                console.log("GPS Location error:", e);
             }
 
+            if (!realLat || !realLng) {
+                try {
+                    const { status } = await Location.requestForegroundPermissionsAsync();
+                    if (status === "granted") {
+                        const currentPos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+                        realLat = currentPos.coords.latitude;
+                        realLng = currentPos.coords.longitude;
+                    }
+                } catch (e) { }
+            }
+
+            if (!realLat || !realLng) {
+                Alert.alert("GPS Error", "Real GPS location could not be acquired. Please make sure Location/GPS is turned ON in your device settings.");
+                setLoading(false);
+                setStatusText("");
+                return;
+            }
+
+            if (!realAddressStr) {
+                try {
+                    const rev = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${realLat}&lon=${realLng}`, {
+                        headers: { "User-Agent": "TripGuard/1.0", "Accept-Language": "en" }
+                    });
+                    const revData = await rev.json();
+                    if (revData && revData.display_name) {
+                        realAddressStr = revData.display_name.split(",").slice(0, 3).join(",").trim();
+                    }
+                } catch (e) { }
+            }
+
+            // STEP D: Emergency contacts
+            setStatusText("Gathering emergency contacts...");
             let activeTrip = null;
-            let tripContacts = [];
+            let contacts = [];
             try {
                 const trips = await getRequest("/trips");
                 activeTrip = trips.find((t) => t.status === "active") || null;
                 if (activeTrip?.trustedPersons?.length > 0) {
-                    tripContacts = activeTrip.trustedPersons;
+                    contacts = activeTrip.trustedPersons;
                 }
-            } catch (e) { console.log("trips fetch error", e?.message) }
+            } catch (e) { }
 
-            // If no trip contacts, fallback to saved emergency contacts
-            let allContacts = tripContacts;
-            if (allContacts.length === 0) {
+            if (contacts.length === 0) {
                 try {
                     const saved = await getRequest("/contacts");
-                    if (saved) allContacts = saved;
-                } catch (e) { console.log("contacts fetch error", e?.message) }
+                    if (saved) contacts = saved;
+                } catch (e) { }
             }
 
+            // STEP E: Dispatch SOS
+            setStatusText("Dispatching SMS & Email Alerts...");
             const sosPayload = {
                 tripId: activeTrip?._id || "",
-                latitude: coords?.latitude || location?.latitude,
-                longitude: coords?.longitude || location?.longitude,
-                address: address || "Unknown location",
-                incidentEvidence: evidenceAttached
+                latitude: realLat,
+                longitude: realLng,
+                address: realAddressStr,
+                incidentEvidence: evidenceUrls,
+                contacts: contacts // Forward explicit contacts
             };
 
             const response = await postRequest("/sos", sosPayload);
 
+            // STEP F: Success Summary Screen
             if (response.success) {
-                const contactNames = allContacts.map(c => c.name).join(", ");
+                const names = contacts.map(c => c.name).join(", ");
                 setSosData({
-                    location: address || "Location acquired",
-                    time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-                    trip: activeTrip?.title || "No active trip",
-                    contactCount: allContacts.length,
-                    contactNames: contactNames || "Trusted persons",
-                    message: response.message || "SOS sent successfully",
+                    time: new Date().toLocaleTimeString(),
+                    trip: activeTrip ? activeTrip.title : "Standalone Emergency Alert",
+                    contactCount: contacts.length || 1,
+                    contactNames: names || "Emergency Contacts / Admin",
+                    address: realAddressStr,
+                    evidenceCount: evidenceUrls.length
                 });
                 setConfirmed(true);
             } else {
-                Alert.alert("SOS Failed", response.message || "Failed to send emergency alerts");
+                Alert.alert("SOS Warning", response.message || "Failed to send emergency alert.");
             }
         } catch (err) {
-            console.log("SOS error:", err);
-            Alert.alert("SOS Error", err.message || "Could not send emergency alerts. Please check your network.");
+            console.error("SOS Error:", err);
+            Alert.alert("Error", err.message || "Failed to initiate SOS request.");
         } finally {
             setLoading(false);
+            setStatusText("");
         }
     };
 
     if (confirmed && sosData) {
         return (
             <SafeAreaView style={[styles.safe, { backgroundColor: colors.bg }]}>
-                <ScrollView contentContainerStyle={styles.resultScroll}>
-                    <View style={[styles.successCircle, { backgroundColor: colors.error + "15" }]}>
-                        <Ionicons name="shield-checkmark" size={56} color={colors.error} />
+                <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={[styles.resultScroll, { paddingBottom: 150 }]}>
+                    <View style={[styles.successCircle, { backgroundColor: colors.error, shadowColor: colors.error, shadowOffset: { width: 0, height: 10 }, shadowOpacity: 0.4, shadowRadius: 15, elevation: 10 }]}>
+                        <Ionicons name="alert" size={50} color="#FFF" />
                     </View>
-
-                    <Text style={[styles.sosActivated, { color: colors.error }]}>SOS ACTIVATED</Text>
+                    <Text style={[styles.sosActivated, { color: colors.error }]}>SOS DISPATCHED</Text>
                     <Text style={[styles.sosSubtext, { color: colors.textSecondary }]}>
-                        Emergency alerts sent via SMS, Email & Voice Call
+                        Emergency notifications sent via SMS and Email to your contacts.
                     </Text>
 
-                    <View style={[styles.infoCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-                        <InfoRow icon="location" label="Location" value={sosData.location} color={colors} />
+                    <View style={[styles.infoCard, { backgroundColor: colors.card, borderColor: colors.border, elevation: 4, shadowColor: "#000", shadowOpacity: 0.1, shadowRadius: 10 }]}>
+                        <InfoRow icon="location" label="Real Address" value={sosData.address} color={colors} />
                         <View style={[styles.infoDivider, { backgroundColor: colors.border }]} />
                         <InfoRow icon="time" label="Time" value={sosData.time} color={colors} />
                         <View style={[styles.infoDivider, { backgroundColor: colors.border }]} />
@@ -198,22 +292,12 @@ export default function Emergency() {
                         <View style={[styles.infoDivider, { backgroundColor: colors.border }]} />
                         <InfoRow icon="person" label="Names" value={sosData.contactNames} color={colors} />
                         <View style={[styles.infoDivider, { backgroundColor: colors.border }]} />
-                        <InfoRow icon="notifications" label="Channels" value="SMS + Email + Voice Call" color={colors} />
+                        <InfoRow icon="notifications" label="Channels" value="SMS + Email Alert" color={colors} />
                         <View style={[styles.infoDivider, { backgroundColor: colors.border }]} />
-                        <InfoRow icon="alert-circle" label="Status" value="ACTIVE" color={colors} valueColor={colors.error} />
+                        <InfoRow icon="camera" label="Media Uploaded" value={`${sosData.evidenceCount} File(s)`} color={colors} />
                     </View>
 
-                    <View style={[styles.disclaimerCard, { backgroundColor: colors.warning + "10", borderColor: colors.warning + "30" }]}>
-                        <Ionicons name="information-circle" size={18} color={colors.warning} />
-                        <Text style={[styles.disclaimerText, { color: colors.warning }]}>
-                            This is a demo project. Real emergency services were not contacted.
-                        </Text>
-                    </View>
-
-                    <PrimaryButton title="Back to Home" onPress={() => router.replace("/(tabs)")} style={{ marginTop: 16 }} />
-                    <Pressable onPress={() => router.push("/(tabs)/contacts")} style={{ marginTop: 16, alignItems: "center" }}>
-                        <Text style={{ color: colors.primary, fontWeight: "600" }}>View Emergency Contacts</Text>
-                    </Pressable>
+                    <PrimaryButton title="Back to Home" onPress={() => router.replace("/(tabs)")} style={{ marginTop: 30, width: "100%" }} />
                 </ScrollView>
             </SafeAreaView>
         );
@@ -245,7 +329,14 @@ export default function Emergency() {
                             ]}
                         >
                             {loading ? (
-                                <Text style={[styles.sosButtonText, { fontSize: 16 }]}>PROCESSING...</Text>
+                                <View style={{ alignItems: 'center', paddingHorizontal: 8 }}>
+                                    <Text style={[styles.sosButtonText, { fontSize: 14 }]}>PROCESSING...</Text>
+                                    {statusText ? (
+                                        <Text style={{ fontSize: 10, color: "rgba(255,255,255,0.9)", marginTop: 4, textAlign: 'center', fontWeight: '600' }}>
+                                            {statusText}
+                                        </Text>
+                                    ) : null}
+                                </View>
                             ) : (
                                 <Text style={[styles.sosButtonText, { fontSize: 36, letterSpacing: 3 }]}>SOS</Text>
                             )}
@@ -254,7 +345,7 @@ export default function Emergency() {
                 </View>
 
                 <Text style={[styles.safetyNote, { color: colors.textMuted }]}>
-                    This will record your location, prepare emergency information, and create an incident report.
+                    This will record your location, capture media evidence, and send emergency alerts.
                 </Text>
             </View>
 
@@ -268,10 +359,11 @@ export default function Emergency() {
                 cancelText="Cancel"
                 danger
             />
-            {/* Hidden Background Camera for Evidence Gathering */}
+
+            {/* Completely invisible CameraView offscreen for background media capture */}
             <CameraView
                 ref={cameraRef}
-                style={{ position: 'absolute', width: 1, height: 1, opacity: 0.01, zIndex: -10 }}
+                style={{ position: 'absolute', width: 1, height: 1, top: -500, left: -500, opacity: 0.001, zIndex: -999 }}
                 mode={camMode}
                 facing={camFacing}
             />

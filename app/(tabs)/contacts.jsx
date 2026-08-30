@@ -70,16 +70,13 @@ export default function ContactsScreen() {
 
         setProcessingId(deviceContact.id);
 
-        // Check if already an emergency contact
         const existing = emergencyContacts.find(c => c.name === deviceContact.name || c.phone.includes(deviceContact.phone.replace(/[^0-9+]/g, '')));
 
         try {
             if (existing) {
-                // Remove from emergency
                 await deleteRequest(`/contacts/${existing._id}`);
                 setEmergencyContacts(prev => prev.filter(c => c._id !== existing._id));
             } else {
-                // Add to emergency
                 const newContact = await postRequest("/contacts", {
                     name: deviceContact.name,
                     phone: deviceContact.phone,

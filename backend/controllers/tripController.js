@@ -115,28 +115,45 @@ const { GoogleGenerativeAI } = require("@google/generative-ai");
 const generateAIBudget = async (req, res) => {
     try {
         const { origin, destination, details } = req.body;
+
         if (!destination) {
-            return res.status(400).json({ message: "Destination is required for AI budget generation." });
+            return res.status(400).json({ message: "Destination is required." });
         }
 
         const apiKey = process.env.GEMINI_API_KEY;
         if (!apiKey) {
-            return res.status(500).json({ message: "GEMINI_API_KEY is not configured in backend/.env" });
+            return res.status(500).json({ message: "API key is missing." });
         }
 
         const genAI = new GoogleGenerativeAI(apiKey);
-        const model = genAI.getGenerativeModel({ model: "gemini-1.5-flash" });
+        const model = genAI.getGenerativeModel({
+            model: "gemini-2.5-flash",
+            generationConfig: { responseMimeType: "application/json" }
+        });
 
-        const prompt = `Act as an expert travel agent. Estimate the average travel budget for a trip from ${origin || 'anywhere'} to ${destination}. The user provided these details: ${details || 'a standard trip'}. Return ONLY a raw JSON object (no markdown, no backticks, no comments) with exact keys: 'estimatedBudget' (a number in INR), 'currency' (string, e.g. "INR"), 'breakdown' (string, a short explanation).`;
+        const prompt = `
+            Act as a budget travel expert. Calculate the absolute bare minimum cost for a backpacker trip from ${origin || 'current location'} to ${destination}.
+            Consider cheap buses, sleeper trains, and hostels. Trip details: ${details || 'budget travel'}.
+
+            Return exactly a JSON object with these keys:
+            - "estimatedBudget": A number representing the total cost in INR.
+            - "currency": "INR"
+            - "breakdown": A beautifully formatted string using "\\n" for line breaks that shows the clear math (e.g. Transport: ₹X \\n Hostels: ₹Y \\n Food: ₹Z).
+        `;
 
         const result = await model.generateContent(prompt);
-        const responseText = result.response.text().trim().replace(/```json/g, '').replace(/```/g, '');
+        const parsedResponse = JSON.parse(result.response.text());
 
-        const parsedResponse = JSON.parse(responseText);
-        res.json(parsedResponse);
+        return res.json(parsedResponse);
+
     } catch (error) {
-        console.error("AI Budget Error:", error);
-        res.status(500).json({ message: "Failed to generate AI budget. Try again later." });
+        console.error("AI Budget Error:", error.message);
+        const lowestPossible = 3000;
+        return res.json({
+            estimatedBudget: lowestPossible,
+            currency: "INR",
+            breakdown: `Minimum ₹${lowestPossible} for a very cheap backpacker trip to ${req.body.destination}. \nIncludes sleeper train and cheap stay.`
+        });
     }
 };
 

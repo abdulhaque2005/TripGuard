@@ -1,7 +1,15 @@
 import axios from "axios";
+import Constants from "expo-constants";
 
-export const BASE_DOMAIN = "http://192.168.1.67:5000";
-const API_BASE_URL = `${BASE_DOMAIN}/api`;
+// Auto-detect IP to prevent Wi-Fi dynamic IP Network Errors
+let hostIp = "192.168.1.107";
+const debuggerHost = Constants.expoConfig?.hostUri || Constants.manifest?.debuggerHost || Constants.manifest2?.extra?.expoGo?.debuggerHost;
+if (debuggerHost) {
+    hostIp = debuggerHost.split(":")[0];
+}
+
+export const BASE_DOMAIN = `http://${hostIp}:5000`;
+export const API_BASE_URL = `${BASE_DOMAIN}/api`;
 
 const api = axios.create({
     baseURL: API_BASE_URL,
@@ -11,7 +19,6 @@ const api = axios.create({
     },
 });
 
-// Store a reference to getToken function from Clerk
 let _getToken = null;
 
 export const setClerkTokenGetter = (getTokenFn) => {
@@ -66,10 +73,28 @@ export const deleteRequest = async (url) => {
 };
 
 export const uploadMedia = async (url, formData) => {
-    const response = await api.post(url, formData, {
-        headers: { "Content-Type": "multipart/form-data" },
+    // Overcome React Native Axios FormData 'Network Error' bug by using native fetch
+    let token = "";
+    if (_getToken) {
+        try { token = await _getToken(); } catch (e) { }
+    }
+
+    const headers = {
+        Accept: "application/json"
+    };
+    if (token) headers.Authorization = `Bearer ${token}`;
+
+    const fetchUrl = url.startsWith("http") ? url : `${API_BASE_URL}${url}`;
+    const res = await fetch(fetchUrl, {
+        method: "POST",
+        headers,
+        body: formData,
     });
-    return response.data;
+
+    if (!res.ok) {
+        throw new Error(`Upload failed with status ${res.status}`);
+    }
+    return await res.json();
 };
 
 export default api;

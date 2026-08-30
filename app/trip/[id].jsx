@@ -1,4 +1,4 @@
-import { View, Text, ScrollView, Pressable, Alert, StyleSheet } from "react-native";
+import { View, Text, ScrollView, Pressable, Alert, StyleSheet, Share } from "react-native";
 import { useState, useEffect } from "react";
 import { useLocalSearchParams, router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
@@ -15,6 +15,8 @@ import IncidentCard from "../../components/IncidentCard";
 import Loader from "../../components/Loader";
 import ErrorState from "../../components/ErrorState";
 import ConfirmationModal from "../../components/ConfirmationModal";
+import Input from "../../components/Input";
+import { Modal } from "react-native";
 
 export default function TripDetail() {
     const { id } = useLocalSearchParams();
@@ -25,6 +27,9 @@ export default function TripDetail() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
     const [deleteModal, setDeleteModal] = useState(false);
+    const [inviteModalVisible, setInviteModalVisible] = useState(false);
+    const [targetUniqueCode, setTargetUniqueCode] = useState("");
+    const [inviting, setInviting] = useState(false);
 
     useEffect(() => {
         fetchTrip();
@@ -61,6 +66,25 @@ export default function TripDetail() {
             router.back();
         } catch (err) {
             Alert.alert("Error", err.message);
+        }
+    };
+
+    const handleSendInvite = async () => {
+        if (!targetUniqueCode.trim()) return Alert.alert("Error", "Enter a Unique Code");
+        setInviting(true);
+        try {
+            const res = await postRequest("/auth/invite", {
+                targetUniqueCode: targetUniqueCode.trim(),
+                tripId: id,
+                tripTitle: trip?.title
+            });
+            Alert.alert("Success", res.message || "Invite sent!");
+            setInviteModalVisible(false);
+            setTargetUniqueCode("");
+        } catch (err) {
+            Alert.alert("Invite Error", err.message || "Could not invite user");
+        } finally {
+            setInviting(false);
         }
     };
 
@@ -216,9 +240,28 @@ export default function TripDetail() {
                     )}
 
                     {trip.inviteCode && (
-                        <View style={[styles.budgetBox, { backgroundColor: colors.primary + "15" }]}>
-                            <Ionicons name="people-outline" size={18} color={colors.primary} />
-                            <Text selectable style={[styles.budgetText, { color: colors.primary, fontSize: 18, letterSpacing: 1 }]}>{trip.inviteCode}</Text>
+                        <View style={{ flexDirection: "row", gap: 10 }}>
+                            <Pressable
+                                onPress={() => Share.share({ message: `Hey! Join my trip to ${trip.destination} on the TripGuard App! 🚀\n\nUse my exclusive Invite Code to join the plan: ${trip.inviteCode}` })}
+                                style={[styles.budgetBox, { flex: 1, backgroundColor: colors.primary + "15", borderStyle: "dashed", borderWidth: 1, borderColor: colors.primary }]}
+                            >
+                                <Ionicons name="share-social-outline" size={20} color={colors.primary} />
+                                <View style={{ marginLeft: 6 }}>
+                                    <Text style={{ color: colors.primary, fontSize: 10, fontWeight: "600", textTransform: "uppercase" }}>Share (WhatsApp)</Text>
+                                    <Text style={[styles.budgetText, { color: colors.primary, fontSize: 18, letterSpacing: 2, marginTop: 2 }]}>{trip.inviteCode}</Text>
+                                </View>
+                            </Pressable>
+
+                            <Pressable
+                                onPress={() => setInviteModalVisible(true)}
+                                style={[styles.budgetBox, { flex: 1, backgroundColor: colors.accent + "15", borderStyle: "dashed", borderWidth: 1, borderColor: colors.accent }]}
+                            >
+                                <Ionicons name="paper-plane-outline" size={20} color={colors.accent} />
+                                <View style={{ marginLeft: 6 }}>
+                                    <Text style={{ color: colors.accent, fontSize: 10, fontWeight: "600", textTransform: "uppercase" }}>Direct Invite</Text>
+                                    <Text style={[styles.budgetText, { color: colors.accent, fontSize: 14, marginTop: 4 }]}>Use Friend Code</Text>
+                                </View>
+                            </Pressable>
                         </View>
                     )}
 
@@ -294,6 +337,22 @@ export default function TripDetail() {
                     </>
                 )}
             </ScrollView>
+
+            <Modal visible={inviteModalVisible} animationType="fade" transparent>
+                <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.5)", justifyContent: "center", paddingHorizontal: 20 }}>
+                    <View style={{ backgroundColor: colors.bg, borderRadius: 24, padding: 24 }}>
+                        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
+                            <Text style={{ fontSize: 20, fontWeight: "800", color: colors.text }}>Invite Friend</Text>
+                            <Pressable onPress={() => setInviteModalVisible(false)}><Ionicons name="close" size={24} color={colors.textSecondary} /></Pressable>
+                        </View>
+                        <Text style={{ color: colors.textSecondary, marginBottom: 16 }}>
+                            Enter your friend's Unique Invite Code. They can find it on their Profile page!
+                        </Text>
+                        <Input icon="barcode-outline" label="Friend's Unique Code" value={targetUniqueCode} onChangeText={setTargetUniqueCode} placeholder="e.g. XY9WZ" />
+                        <PrimaryButton title="Send Invitation" onPress={handleSendInvite} loading={inviting} />
+                    </View>
+                </View>
+            </Modal>
 
             <ConfirmationModal
                 visible={deleteModal}
