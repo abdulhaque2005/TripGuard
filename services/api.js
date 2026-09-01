@@ -1,14 +1,7 @@
 import axios from "axios";
 import Constants from "expo-constants";
 
-// Auto-detect IP to prevent Wi-Fi dynamic IP Network Errors
-let hostIp = "192.168.1.107";
-const debuggerHost = Constants.expoConfig?.hostUri || Constants.manifest?.debuggerHost || Constants.manifest2?.extra?.expoGo?.debuggerHost;
-if (debuggerHost) {
-    hostIp = debuggerHost.split(":")[0];
-}
-
-export const BASE_DOMAIN = `http://${hostIp}:5000`;
+export const BASE_DOMAIN = "https://backend-six-pi-90.vercel.app";
 export const API_BASE_URL = `${BASE_DOMAIN}/api`;
 
 const api = axios.create({
