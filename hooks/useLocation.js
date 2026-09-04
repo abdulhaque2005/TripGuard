@@ -44,7 +44,6 @@ export default function useLocation() {
                     throw new Error("No address result");
                 }
             } catch (geoErr) {
-                console.log("Expo Geocoding failed, trying Nominatim fallback...");
                 try {
                     const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${current.coords.latitude}&lon=${current.coords.longitude}`, {
                         headers: { "User-Agent": "TripGuard/1.0" }

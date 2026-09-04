@@ -8,6 +8,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import * as WebBrowser from "expo-web-browser";
 import * as Linking from "expo-linking";
 import { useSSO } from "@clerk/expo";
+import * as yup from "yup";
 import Input from "../../components/Input";
 import PrimaryButton from "../../components/PrimaryButton";
 
@@ -24,6 +25,11 @@ WebBrowser.maybeCompleteAuthSession();
 
 const { width, height } = Dimensions.get("window");
 
+const loginSchema = yup.object().shape({
+    email: yup.string().trim().required("Email is required").email("Please enter a valid email address"),
+    password: yup.string().trim().required("Password is required"),
+});
+
 export default function Login() {
     useWarmUpBrowser();
     const { colors, isDark } = useTheme();
@@ -34,6 +40,8 @@ export default function Login() {
     const [password, setPassword] = useState("");
     const [remember, setRemember] = useState(false);
     const [loading, setLoading] = useState(false);
+    const [errorMsg, setErrorMsg] = useState("");
+    const [fieldErrors, setFieldErrors] = useState({});
 
     useEffect(() => {
         if (isSignedIn) {
@@ -42,10 +50,26 @@ export default function Login() {
     }, [isSignedIn]);
 
     const handleLogin = async () => {
-        if (!isLoaded) return;
+        setErrorMsg("");
+        setFieldErrors({});
 
-        if (!email || !password) {
-            Alert.alert("Error", "Please fill all fields");
+        try {
+            await loginSchema.validate({ email, password }, { abortEarly: false });
+        } catch (err) {
+            if (err.inner && err.inner.length > 0) {
+                const newErrors = {};
+                err.inner.forEach(e => {
+                    newErrors[e.path] = e.message;
+                });
+                setFieldErrors(newErrors);
+            } else {
+                setErrorMsg(err.message);
+            }
+            return;
+        }
+
+        if (!isLoaded) {
+            setErrorMsg("Authentication service is connecting... Please wait a few seconds.");
             return;
         }
 
@@ -61,11 +85,12 @@ export default function Login() {
                 router.replace("/(tabs)");
             } else {
                 console.log("Sign-in requires additional steps:", result.status);
-                Alert.alert("Info", "Additional verification required. Please check your email.");
+                setErrorMsg("Additional verification required. Please check your email.");
             }
         } catch (err) {
-            const errorMessage = err.errors?.[0]?.longMessage || err.errors?.[0]?.message || "Invalid credentials";
-            Alert.alert("Login Failed", errorMessage);
+            console.error("Login Error:", err);
+            const errorMessage = err.errors?.[0]?.longMessage || err.errors?.[0]?.message || err.message || "Invalid credentials";
+            setErrorMsg(errorMessage);
         } finally {
             setLoading(false);
         }
@@ -121,17 +146,19 @@ export default function Login() {
                             <Input
                                 icon="mail-outline"
                                 value={email}
-                                onChangeText={setEmail}
+                                onChangeText={(v) => { setEmail(v); setFieldErrors({ ...fieldErrors, email: "" }); }}
                                 placeholder="Email address"
                                 keyboardType="email-address"
+                                error={fieldErrors.email}
                             />
 
                             <Input
                                 icon="lock-closed-outline"
                                 value={password}
-                                onChangeText={setPassword}
+                                onChangeText={(v) => { setPassword(v); setFieldErrors({ ...fieldErrors, password: "" }); }}
                                 placeholder="Password"
                                 secureTextEntry
+                                error={fieldErrors.password}
                             />
                         </View>
 
@@ -149,7 +176,13 @@ export default function Login() {
                             </Pressable>
                         </View>
 
-                        <PrimaryButton title="Login" onPress={handleLogin} loading={loading} style={{ marginTop: 24, paddingVertical: 16 }} />
+                        {errorMsg ? (
+                            <Text style={{ color: "#EF4444", textAlign: "center", marginTop: 15, fontWeight: "600", fontSize: 13 }}>
+                                {errorMsg}
+                            </Text>
+                        ) : null}
+
+                        <PrimaryButton title="Login" onPress={handleLogin} loading={loading} style={{ marginTop: errorMsg ? 10 : 24, paddingVertical: 16 }} />
 
                         <View style={styles.dividerRow}>
                             <View style={[styles.dividerLine, { backgroundColor: colors.border }]} />

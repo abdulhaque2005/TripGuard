@@ -8,6 +8,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import * as WebBrowser from "expo-web-browser";
 import * as Linking from "expo-linking";
 import { useSSO } from "@clerk/expo";
+import * as yup from "yup";
 import Input from "../../components/Input";
 import PrimaryButton from "../../components/PrimaryButton";
 
@@ -24,6 +25,12 @@ WebBrowser.maybeCompleteAuthSession();
 
 const { width, height } = Dimensions.get("window");
 
+const registerSchema = yup.object().shape({
+    name: yup.string().trim().required("Name is required"),
+    email: yup.string().trim().email("Please enter a valid email address").required("Email is required"),
+    password: yup.string().min(6, "Password must be at least 6 characters").required("Password is required"),
+});
+
 export default function Register() {
     useWarmUpBrowser();
     const { colors, isDark } = useTheme();
@@ -34,6 +41,8 @@ export default function Register() {
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
     const [loading, setLoading] = useState(false);
+    const [errorMsg, setErrorMsg] = useState("");
+    const [fieldErrors, setFieldErrors] = useState({});
     const [pendingVerification, setPendingVerification] = useState(false);
     const [code, setCode] = useState("");
 
@@ -44,32 +53,43 @@ export default function Register() {
     }, [isSignedIn]);
 
     const handleRegister = async () => {
-        if (!isLoaded) return;
+        setErrorMsg("");
+        setFieldErrors({});
 
-        if (!name || !email || !password) {
-            Alert.alert("Error", "Please fill all fields");
+        try {
+            await registerSchema.validate({ name, email, password }, { abortEarly: false });
+        } catch (err) {
+            if (err.inner && err.inner.length > 0) {
+                const newErrors = {};
+                err.inner.forEach(e => {
+                    newErrors[e.path] = e.message;
+                });
+                setFieldErrors(newErrors);
+            } else {
+                setErrorMsg(err.message);
+            }
             return;
         }
 
-        if (password.length < 8) {
-            Alert.alert("Error", "Password must be at least 8 characters");
+        if (!isLoaded) {
+            setErrorMsg("Authentication service is connecting... Please wait a few seconds.");
             return;
         }
 
         setLoading(true);
         try {
             await signUp.create({
-                emailAddress: email,
+                emailAddress: email.trim(),
                 password,
-                firstName: name.split(" ")[0],
-                lastName: name.split(" ").slice(1).join(" ") || undefined,
+                firstName: name.trim().split(" ")[0],
+                lastName: name.trim().split(" ").slice(1).join(" ") || undefined,
             });
 
             await signUp.prepareEmailAddressVerification({ strategy: "email_code" });
             setPendingVerification(true);
         } catch (err) {
             const errorMessage = err.errors?.[0]?.longMessage || err.errors?.[0]?.message || "Something went wrong";
-            Alert.alert("Registration Failed", errorMessage);
+            setErrorMsg(errorMessage);
         } finally {
             setLoading(false);
         }
@@ -188,28 +208,37 @@ export default function Register() {
                             <Input
                                 icon="person-outline"
                                 value={name}
-                                onChangeText={setName}
+                                onChangeText={(v) => { setName(v); setFieldErrors({ ...fieldErrors, name: "" }); }}
                                 placeholder="Full Name"
+                                error={fieldErrors.name}
                             />
 
                             <Input
                                 icon="mail-outline"
                                 value={email}
-                                onChangeText={setEmail}
+                                onChangeText={(v) => { setEmail(v); setFieldErrors({ ...fieldErrors, email: "" }); }}
                                 placeholder="Email address"
                                 keyboardType="email-address"
+                                error={fieldErrors.email}
                             />
 
                             <Input
                                 icon="lock-closed-outline"
                                 value={password}
-                                onChangeText={setPassword}
+                                onChangeText={(v) => { setPassword(v); setFieldErrors({ ...fieldErrors, password: "" }); }}
                                 placeholder="Password"
                                 secureTextEntry
+                                error={fieldErrors.password}
                             />
                         </View>
 
-                        <PrimaryButton title="Create Account" onPress={handleRegister} loading={loading} style={{ marginTop: 12 }} />
+                        {errorMsg ? (
+                            <Text style={{ color: "#EF4444", textAlign: "center", marginTop: 5, marginBottom: 5, fontWeight: "600", fontSize: 13 }}>
+                                {errorMsg}
+                            </Text>
+                        ) : null}
+
+                        <PrimaryButton title="Create Account" onPress={handleRegister} loading={loading} style={{ marginTop: errorMsg ? 5 : 12 }} />
 
                         <View style={styles.dividerRow}>
                             <View style={[styles.dividerLine, { backgroundColor: colors.border }]} />

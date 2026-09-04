@@ -62,32 +62,7 @@ const sendSOS = async (req, res) => {
             }
         }
 
-        const adminEmail = process.env.EMAIL_USER || "abdulhaquecg@gmail.com";
-        const adminPhone = "+917870929584"; // Twilio verified number
-        let hasAdminPhone = contacts.some(c => {
-            let clean = (c.phone || "").replace(/[^0-9+]/g, "");
-            return clean === adminPhone || clean === "917870929584" || clean === "7870929584";
-        });
-
-        let validContacts = [];
-        if (!contacts || contacts.length === 0) {
-            validContacts = [
-                {
-                    name: "Admin (Failsafe)",
-                    phone: adminPhone,
-                    email: adminEmail
-                }
-            ];
-        } else {
-            validContacts = [...contacts];
-            if (!hasAdminPhone) {
-                validContacts.push({
-                    name: "Admin",
-                    phone: adminPhone,
-                    email: null // Intentionally null so admin does NOT receive a static email copy!
-                });
-            }
-        }
+        let validContacts = contacts || [];
 
         const accountSid = process.env.TWILIO_ACCOUNT_SID;
         const authToken = process.env.TWILIO_AUTH_TOKEN;
@@ -141,76 +116,92 @@ const sendSOS = async (req, res) => {
                     to: contact.email,
                     subject: `🚨 EMERGENCY SOS ALERT: ${userName} Needs Immediate Help!`,
                     html: `
-                        <div style="font-family: 'Inter', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #0b0f19; padding: 40px 20px; color: #e5e7eb;">
-                            <div style="max-width: 650px; margin: 0 auto; background: #111827; border-radius: 20px; overflow: hidden; border: 1px solid #374151; box-shadow: 0 25px 50px -12px rgba(220, 38, 38, 0.25);">
-                                
-                                <div style="background: linear-gradient(135deg, #ef4444 0%, #b91c1c 100%); padding: 35px 20px; text-align: center; border-bottom: 2px solid #7f1d1d;">
-                                    <div style="font-size: 50px; text-shadow: 0 0 20px rgba(0,0,0,0.5);">🚨</div>
-                                    <h1 style="margin: 15px 0 5px 0; font-size: 28px; font-weight: 800; color: #ffffff; letter-spacing: 2px; text-transform: uppercase;">CRITICAL SOS ALERT</h1>
-                                    <p style="margin: 0; font-size: 15px; color: #fca5a5; font-weight: 500;">TripGuard Automated Defensive Protocol</p>
-                                </div>
-
-                                <div style="padding: 35px 30px;">
-                                    <div style="background: rgba(239, 68, 68, 0.1); border-left: 4px solid #ef4444; padding: 20px; border-radius: 8px; margin-bottom: 30px;">
-                                        <p style="margin: 0; font-size: 16px; color: #fca5a5; font-weight: 600; line-height: 1.5;">
-                                            ⚠️ <strong style="color: #ffffff; font-size: 18px;">${userName}</strong> has triggered an emergency protocol and is requesting <strong style="color: #ffffff;">immediate assistance</strong>!
-                                        </p>
+                        <!DOCTYPE html>
+                        <html>
+                        <head>
+                        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+                        <style>
+                            @media only screen and (max-width: 600px) {
+                                .container { width: 100% !important; border-radius: 0 !important; }
+                                .padding-wrap { padding: 15px !important; }
+                                .header h1 { font-size: 24px !important; }
+                            }
+                        </style>
+                        </head>
+                        <body style="margin: 0; padding: 0; font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; background-color: #f3f4f6; color: #1f2937;">
+                            <div style="width: 100%; table-layout: fixed; background-color: #f3f4f6; padding: 20px 0;">
+                                <div class="container" style="max-width: 600px; margin: 0 auto; background-color: #ffffff; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 15px rgba(0,0,0,0.1);">
+                                    
+                                    <!-- Header -->
+                                    <div class="header" style="background-color: #dc2626; padding: 30px 20px; text-align: center;">
+                                        <div style="font-size: 48px; margin-bottom: 10px;">🚨</div>
+                                        <h1 style="color: #ffffff; margin: 0; font-size: 28px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase;">SOS Emergency</h1>
+                                        <p style="color: #fca5a5; margin: 5px 0 0 0; font-size: 16px; font-weight: 500;">Immediate Action Required</p>
                                     </div>
 
-                                    <table style="width: 100%; border-collapse: separate; border-spacing: 0; margin-bottom: 30px; background: #1f2937; border-radius: 12px; overflow: hidden; border: 1px solid #374151;">
-                                        <tr>
-                                            <td style="padding: 16px 20px; border-bottom: 1px solid #374151; color: #9ca3af; width: 35%; font-size: 14px;"><strong>Target User</strong></td>
-                                            <td style="padding: 16px 20px; border-bottom: 1px solid #374151; color: #f3f4f6; font-weight: 600; font-size: 15px;">${userName}</td>
-                                        </tr>
-                                        <tr>
-                                            <td style="padding: 16px 20px; border-bottom: 1px solid #374151; color: #9ca3af; font-size: 14px;"><strong>Contact Email</strong></td>
-                                            <td style="padding: 16px 20px; border-bottom: 1px solid #374151; color: #f3f4f6; font-size: 15px;">${userEmail}</td>
-                                        </tr>
-                                        <tr>
-                                            <td style="padding: 16px 20px; border-bottom: 1px solid #374151; color: #9ca3af; font-size: 14px;"><strong>Time Engaged</strong></td>
-                                            <td style="padding: 16px 20px; border-bottom: 1px solid #374151; color: #fca5a5; font-weight: 600; font-size: 15px;">${currentTimeStr}</td>
-                                        </tr>
-                                        <tr>
-                                            <td style="padding: 16px 20px; border-bottom: 1px solid #374151; color: #9ca3af; font-size: 14px;"><strong>Live Address</strong></td>
-                                            <td style="padding: 16px 20px; border-bottom: 1px solid #374151; color: #ffffff; font-weight: 700; font-size: 16px;">${address || "Current GPS Location"}</td>
-                                        </tr>
-                                        <tr>
-                                            <td style="padding: 16px 20px; color: #9ca3af; font-size: 14px;"><strong>Coordinates</strong></td>
-                                            <td style="padding: 16px 20px; color: #f3f4f6; font-family: monospace; font-size: 14px;">${latStr}, ${lngStr}</td>
-                                        </tr>
-                                    </table>
-
-                                    <div style="text-align: center; margin: 35px 0;">
-                                        <a href="https://maps.google.com/?q=${latStr},${lngStr}" target="_blank" style="background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%); color: #ffffff; text-decoration: none; padding: 18px 36px; border-radius: 12px; font-weight: 800; font-size: 16px; display: inline-block; letter-spacing: 0.5px; box-shadow: 0 4px 15px rgba(220, 38, 38, 0.4); text-transform: uppercase;">
-                                            📍 Track Live Location
-                                        </a>
-                                    </div>
-
-                                    ${(incidentEvidence && Array.isArray(incidentEvidence) && incidentEvidence.length > 0) ? `
-                                    <div style="margin-top: 35px; padding: 25px; background: #1f2937; border: 1px solid #4b5563; border-radius: 14px;">
-                                        <h3 style="margin: 0 0 15px 0; font-size: 18px; color: #ffffff; font-weight: 700; display: flex; align-items: center;">📷 Secure Incident Evidence <span style="background: #ef4444; color: #fff; padding: 2px 8px; border-radius: 10px; font-size: 12px; margin-left: 10px;">${incidentEvidence.length} Files</span></h3>
-                                        <p style="color: #9ca3af; font-size: 14px; margin-top: 0; margin-bottom: 20px;">The following automated captures were recorded synchronously with the SOS signal.</p>
-                                        <div style="display: flex; flex-direction: column; gap: 12px;">
-                                        ${incidentEvidence.map((link, idx) => `
-                                            <a href="${link}" target="_blank" style="background: #374151; color: #fca5a5; padding: 14px 20px; border-radius: 8px; font-weight: 600; text-decoration: none; display: block; transition: all 0.2s ease; border-left: 4px solid #ef4444;">
-                                                ▶️ Open Encrypted File #${idx + 1} &nbsp;<span style="color: #9ca3af; font-size: 13px; font-weight: 400;">(${link.endsWith('.mp4') ? 'Audio/Video Record' : 'Camera Capture'})</span>
-                                            </a>
-                                        `).join('')}
+                                    <!-- Body content -->
+                                    <div class="padding-wrap" style="padding: 30px;">
+                                        
+                                        <div style="background-color: #fef2f2; border-left: 5px solid #ef4444; padding: 20px; border-radius: 6px; margin-bottom: 25px;">
+                                            <p style="color: #991b1b; margin: 0; font-size: 18px; line-height: 1.5;">
+                                                <strong style="color: #7f1d1d; font-size: 20px;">${userName}</strong> has triggered an emergency protocol and listed you as a trusted contact. They need your help right now.
+                                            </p>
                                         </div>
-                                    </div>
-                                    ` : ''}
 
-                                    <div style="margin-top: 40px; padding-top: 20px; border-top: 1px dashed #374151; text-align: center;">
-                                        <p style="font-size: 12px; color: #6b7280; margin: 0 0 8px 0; line-height: 1.6;">
-                                            This automated emergency response sequence was generated by the <strong>TripGuard Defensive Protocol</strong>.
-                                        </p>
-                                        <p style="font-size: 13px; color: #ef4444; font-weight: 700; margin: 0; text-transform: uppercase; letter-spacing: 1px;">
-                                            IMMEDIATE INTERVENTION REQUIRED
-                                        </p>
+                                        <!-- Details Table -->
+                                        <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse: collapse; margin-bottom: 30px; background-color: #f9fafb; border-radius: 8px; border: 1px solid #e5e7eb;">
+                                            <tr>
+                                                <td style="padding: 15px; border-bottom: 1px solid #e5e7eb; color: #6b7280; font-size: 14px; width: 35%;"><strong>User</strong></td>
+                                                <td style="padding: 15px; border-bottom: 1px solid #e5e7eb; color: #111827; font-size: 16px; font-weight: 600;">${userName}</td>
+                                            </tr>
+                                            <tr>
+                                                <td style="padding: 15px; border-bottom: 1px solid #e5e7eb; color: #6b7280; font-size: 14px;"><strong>Time</strong></td>
+                                                <td style="padding: 15px; border-bottom: 1px solid #e5e7eb; color: #dc2626; font-size: 16px; font-weight: 600;">${currentTimeStr}</td>
+                                            </tr>
+                                            <tr>
+                                                <td style="padding: 15px; border-bottom: 1px solid #e5e7eb; color: #6b7280; font-size: 14px;"><strong>Location</strong></td>
+                                                <td style="padding: 15px; border-bottom: 1px solid #e5e7eb; color: #111827; font-size: 16px; font-weight: 700;">${address || "Current GPS Location"}</td>
+                                            </tr>
+                                            <tr>
+                                                <td style="padding: 15px; color: #6b7280; font-size: 14px;"><strong>GPS</strong></td>
+                                                <td style="padding: 15px; color: #374151; font-size: 14px; font-family: monospace;">${latStr}, ${lngStr}</td>
+                                            </tr>
+                                        </table>
+
+                                        <!-- Map Action -->
+                                        <div style="text-align: center; margin-bottom: 40px;">
+                                            <a href="https://maps.google.com/?q=${latStr},${lngStr}" target="_blank" style="background-color: #ef4444; color: #ffffff; text-decoration: none; padding: 16px 32px; border-radius: 50px; font-weight: bold; font-size: 18px; display: inline-block; box-shadow: 0 4px 6px rgba(220, 38, 38, 0.3);">
+                                                View Live Location on Map
+                                            </a>
+                                        </div>
+
+                                        <!-- Dynamic Evidence -->
+                                        ${(incidentEvidence && Array.isArray(incidentEvidence) && incidentEvidence.length > 0) ? `
+                                        <div style="background-color: #f3f4f6; padding: 25px; border-radius: 12px; border: 1px solid #e5e7eb;">
+                                            <h3 style="margin: 0 0 15px 0; color: #1f2937; font-size: 18px;">📷 Secured Evidence Attached</h3>
+                                            <p style="margin: 0 0 15px 0; color: #4b5563; font-size: 14px; line-height: 1.5;">The app automatically captured the following evidence during the SOS trigger.</p>
+                                            
+                                            <div style="display: flex; flex-direction: column; gap: 10px;">
+                                            ${incidentEvidence.map((link, idx) => `
+                                                <a href="${link}" target="_blank" style="background-color: #ffffff; color: #dc2626; padding: 12px 20px; border-radius: 6px; font-weight: 600; text-decoration: none; display: block; border: 1px solid #fca5a5;">
+                                                    ▶ Open File #${idx + 1} <span style="color: #6b7280; font-size: 13px; font-weight: normal;">(${link.endsWith('.mp4') ? 'Video' : 'Photo'})</span>
+                                                </a>
+                                            `).join('')}
+                                            </div>
+                                        </div>
+                                        ` : ''}
+
+                                        <!-- Footer -->
+                                        <div style="margin-top: 40px; padding-top: 20px; border-top: 2px dashed #e5e7eb; text-align: center;">
+                                            <p style="color: #6b7280; font-size: 13px; margin: 0 0 10px 0; line-height: 1.5;">This alert was automatically generated by TripGuard.</p>
+                                            <p style="color: #dc2626; font-size: 14px; font-weight: bold; margin: 0; text-transform: uppercase;">Please take immediate action.</p>
+                                        </div>
+
                                     </div>
                                 </div>
                             </div>
-                        </div>
+                        </body>
+                        </html>
                     `
                 }).catch(e => console.log("Email error:", e.message));
             } catch (e) {
@@ -218,8 +209,27 @@ const sendSOS = async (req, res) => {
             }
         });
 
-        // Voice call disabled per user request
-        const callPromises = [];
+        const callPromises = (accountSid && authToken && twilioPhone) ? validContacts.map((contact) => {
+            let cleanPhone = (contact.phone || "").replace(/[^0-9+]/g, "");
+            if (cleanPhone.length === 10 && !cleanPhone.startsWith("+")) {
+                cleanPhone = "+91" + cleanPhone;
+            }
+            if (cleanPhone.length === 11 && cleanPhone.startsWith("0")) {
+                cleanPhone = "+91" + cleanPhone.slice(1);
+            }
+
+            try {
+                const client = twilio(accountSid, authToken);
+                return client.calls.create({
+                    twiml: `<Response><Say voice="Polly.Aditi" language="hi-IN">नमस्ते। यह एक इमरजेंसी अलर्ट है। ${userName} इस समय खतरे में हैं और उन्हें आपकी तुरंत सहायता की ज़रूरत है। कृपया अपना फोन चेक करें और उनकी लाइव लोकेशन देखें। धन्यवाद।</Say></Response>`,
+                    to: cleanPhone,
+                    from: twilioPhone
+                }).then(call => console.log("Call Started:", call.sid)).catch(err => console.log("Call error:", err.message));
+            } catch (err) {
+                console.log("Twilio call setup error:", err.message);
+                return Promise.resolve();
+            }
+        }) : [];
 
         await Promise.allSettled([...smsPromises, ...emailPromises, ...callPromises]);
 

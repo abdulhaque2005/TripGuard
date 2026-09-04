@@ -2,15 +2,19 @@ import { Tabs } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "../../context/ThemeContext";
 import { useAuth as useClerkAuth } from "@clerk/expo";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { router } from "expo-router";
-import { Platform, View, StyleSheet } from "react-native";
+import { Platform, View, StyleSheet, Text, Pressable, Alert, Linking } from "react-native";
 import { BlurView } from "expo-blur";
 import Loader from "../../components/Loader";
+import * as Location from "expo-location";
+import * as Contacts from "expo-contacts";
 
 export default function TabLayout() {
     const { colors, isDark } = useTheme();
     const { isSignedIn, isLoaded } = useClerkAuth();
+    const [permissionsGranted, setPermissionsGranted] = useState(false);
+    const [permLoading, setPermLoading] = useState(true);
 
     useEffect(() => {
         if (isLoaded && !isSignedIn) {
@@ -18,7 +22,53 @@ export default function TabLayout() {
         }
     }, [isSignedIn, isLoaded]);
 
-    if (!isLoaded) return <Loader />;
+    useEffect(() => {
+        const checkPermissions = async () => {
+            const loc = await Location.getForegroundPermissionsAsync();
+            const cont = await Contacts.getPermissionsAsync();
+            if (loc.status === "granted" && cont.status === "granted") {
+                setPermissionsGranted(true);
+            }
+            setPermLoading(false);
+        };
+        checkPermissions();
+    }, []);
+
+    const requestAllPermissions = async () => {
+        setPermLoading(true);
+        const loc = await Location.requestForegroundPermissionsAsync();
+        const cont = await Contacts.requestPermissionsAsync();
+        if (loc.status === "granted" && cont.status === "granted") {
+            setPermissionsGranted(true);
+        } else {
+            Alert.alert(
+                "Action Required",
+                "You must allow Location and Contacts in your device settings to continue.",
+                [
+                    { text: "Cancel", style: "cancel" },
+                    { text: "Open Settings", onPress: () => Linking.openSettings() }
+                ]
+            );
+        }
+        setPermLoading(false);
+    };
+
+    if (!isLoaded || (isLoaded && isSignedIn && permLoading)) return <Loader />;
+
+    if (isLoaded && isSignedIn && !permissionsGranted) {
+        return (
+            <View style={{ flex: 1, backgroundColor: colors.bg, justifyContent: 'center', alignItems: 'center', padding: 24 }}>
+                <Ionicons name="shield-checkmark" size={80} color={colors.primary} style={{ marginBottom: 20 }} />
+                <Text style={{ fontSize: 26, fontWeight: '800', color: colors.text, marginBottom: 12, textAlign: 'center' }}>Permissions Required</Text>
+                <Text style={{ fontSize: 16, color: colors.textSecondary, textAlign: 'center', marginBottom: 30, lineHeight: 24 }}>
+                    TripGuard requires Location and Contacts permissions upfront to ensure your safety and emergency preparedness.
+                </Text>
+                <Pressable onPress={requestAllPermissions} style={{ backgroundColor: colors.primary, paddingVertical: 16, paddingHorizontal: 32, borderRadius: 16, width: "100%", alignItems: 'center' }}>
+                    <Text style={{ color: "#FFF", fontSize: 18, fontWeight: '700' }}>Grant Permissions</Text>
+                </Pressable>
+            </View>
+        );
+    }
 
     return (
         <Tabs

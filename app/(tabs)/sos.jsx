@@ -12,9 +12,10 @@ import * as FileSystem from "expo-file-system";
 import useLocation from "../../hooks/useLocation";
 import PrimaryButton from "../../components/PrimaryButton";
 import ConfirmationModal from "../../components/ConfirmationModal";
+import { LinearGradient } from "expo-linear-gradient";
 
 export default function Emergency() {
-    const { colors } = useTheme();
+    const { colors, isDark } = useTheme();
     const { user, getToken } = useAuth();
     const { location, address, getCurrentLocation } = useLocation();
     const [confirmed, setConfirmed] = useState(false);
@@ -297,77 +298,122 @@ export default function Emergency() {
                         <InfoRow icon="camera" label="Media Uploaded" value={`${sosData.evidenceCount} File(s)`} color={colors} />
                     </View>
 
-                    <PrimaryButton title="Back to Home" onPress={() => router.replace("/(tabs)")} style={{ marginTop: 30, width: "100%" }} />
+                    <View style={{ flexDirection: "row", gap: 10, marginTop: 30, width: "100%" }}>
+                        <PrimaryButton
+                            title="Back to Home"
+                            variant="outline"
+                            onPress={() => {
+                                setConfirmed(false);
+                                setSosData(null);
+                                router.replace("/(tabs)");
+                            }}
+                            style={{ flex: 1 }}
+                        />
+                        <PrimaryButton
+                            title="New SOS"
+                            variant="danger"
+                            onPress={() => {
+                                setConfirmed(false);
+                                setSosData(null);
+                            }}
+                            style={{ flex: 1 }}
+                        />
+                    </View>
                 </ScrollView>
             </SafeAreaView>
         );
     }
 
     return (
-        <SafeAreaView style={[styles.safe, { backgroundColor: colors.bg }]}>
-            <View style={[styles.header, { justifyContent: 'center' }]}>
-                <Text style={[styles.headerTitle, { color: colors.text, fontSize: 24 }]}>Emergency SOS</Text>
-            </View>
-
-            <View style={styles.sosContainer}>
-                <View style={[{ backgroundColor: colors.card, paddingVertical: 40, paddingHorizontal: 20, borderRadius: 28, alignItems: 'center', width: '100%', borderWidth: 1, borderColor: colors.border, elevation: 2 }]}>
-                    <Text style={{ fontSize: 24, fontWeight: '800', color: colors.text, marginBottom: 12 }}>Emergency Help</Text>
-                    <Text style={{ fontSize: 15, color: colors.textSecondary, textAlign: 'center', paddingHorizontal: 10, marginBottom: 40, lineHeight: 22 }}>
-                        Press and hold SOS if you need immediate assistance.
-                    </Text>
-
-                    <Animated.View style={{ transform: [{ scale: pulseAnim }], marginBottom: 20 }}>
-                        <Pressable
-                            onLongPress={() => setShowConfirm(true)}
-                            onPress={() => setShowConfirm(true)}
-                            style={({ pressed }) => [
-                                {
-                                    width: 160, height: 160, borderRadius: 80, backgroundColor: "#E94833", alignItems: 'center', justifyContent: 'center',
-                                    transform: [{ scale: pressed ? 0.92 : 1 }],
-                                    shadowColor: "#E94833", shadowOffset: { width: 0, height: 12 }, shadowOpacity: 0.5, shadowRadius: 18, elevation: 15
-                                }
-                            ]}
-                        >
-                            {loading ? (
-                                <View style={{ alignItems: 'center', paddingHorizontal: 8 }}>
-                                    <Text style={[styles.sosButtonText, { fontSize: 14 }]}>PROCESSING...</Text>
-                                    {statusText ? (
-                                        <Text style={{ fontSize: 10, color: "rgba(255,255,255,0.9)", marginTop: 4, textAlign: 'center', fontWeight: '600' }}>
-                                            {statusText}
-                                        </Text>
-                                    ) : null}
-                                </View>
-                            ) : (
-                                <Text style={[styles.sosButtonText, { fontSize: 36, letterSpacing: 3 }]}>SOS</Text>
-                            )}
-                        </Pressable>
-                    </Animated.View>
+        <View style={{ flex: 1, backgroundColor: colors.bg }}>
+            <LinearGradient
+                colors={isDark ? ["#111", "#2A0808"] : ["#F9FAFB", "#FFF0F0"]}
+                style={StyleSheet.absoluteFill}
+            />
+            <SafeAreaView style={styles.safe}>
+                <View style={[styles.header, { justifyContent: 'center' }]}>
+                    <Text style={[styles.headerTitle, { color: colors.text, fontSize: 24 }]}>Emergency SOS</Text>
                 </View>
 
-                <Text style={[styles.safetyNote, { color: colors.textMuted }]}>
-                    This will record your location, capture media evidence, and send emergency alerts.
-                </Text>
-            </View>
+                <View style={styles.sosContainer}>
+                    <View style={[{
+                        backgroundColor: isDark ? "rgba(30, 30, 30, 0.7)" : "rgba(255, 255, 255, 0.7)",
+                        paddingVertical: 50, paddingHorizontal: 20, borderRadius: 36, alignItems: 'center',
+                        width: '100%', borderWidth: 1, borderColor: isDark ? "rgba(239, 68, 68, 0.2)" : "rgba(239, 68, 68, 0.2)",
+                        elevation: 0
+                    }]}>
+                        <Ionicons name="warning-outline" size={36} color="#EF4444" style={{ marginBottom: 15 }} />
+                        <Text style={{ fontSize: 26, fontWeight: '900', color: colors.text, marginBottom: 16, letterSpacing: -0.5 }}>Immediate Help</Text>
+                        <Text style={{ fontSize: 16, color: colors.textSecondary, textAlign: 'center', paddingHorizontal: 20, marginBottom: 50, lineHeight: 24, fontWeight: "500" }}>
+                            Press and hold the button below to instantly broadcast your emergency.
+                        </Text>
 
-            <ConfirmationModal
-                visible={showConfirm}
-                title="Emergency SOS"
-                message="Are you sure you need emergency assistance? This will activate the SOS protocol."
-                onConfirm={triggerSOS}
-                onCancel={() => setShowConfirm(false)}
-                confirmText="Confirm SOS"
-                cancelText="Cancel"
-                danger
-            />
+                        <Animated.View style={{ transform: [{ scale: pulseAnim }], marginBottom: 10 }}>
+                            <Pressable
+                                onLongPress={() => setShowConfirm(true)}
+                                onPress={() => setShowConfirm(true)}
+                                disabled={loading}
+                                style={({ pressed }) => [
+                                    {
+                                        width: 200, height: 200, borderRadius: 100,
+                                        alignItems: 'center', justifyContent: 'center',
+                                        transform: [{ scale: pressed ? 0.94 : 1 }],
+                                        shadowColor: "#EF4444", shadowOffset: { width: 0, height: 15 }, shadowOpacity: 0.6, shadowRadius: 25, elevation: 20
+                                    }
+                                ]}
+                            >
+                                <LinearGradient
+                                    colors={["#FF4B2B", "#FF416C"]}
+                                    start={{ x: 0, y: 0 }}
+                                    end={{ x: 1, y: 1 }}
+                                    style={[{ width: "100%", height: "100%", borderRadius: 100, alignItems: "center", justifyContent: "center", borderWidth: 6, borderColor: "rgba(255, 255, 255, 0.25)" }]}
+                                >
+                                    {loading ? (
+                                        <View style={{ alignItems: 'center', paddingHorizontal: 12 }}>
+                                            <Ionicons name="radio-outline" size={36} color="#FFF" style={{ marginBottom: 12 }} />
+                                            <Text style={[styles.sosButtonText, { fontSize: 16, letterSpacing: 2 }]}>BROADCASTING</Text>
+                                            {statusText ? (
+                                                <Text style={{ fontSize: 11, color: "rgba(255,255,255,0.9)", marginTop: 10, textAlign: 'center', fontWeight: '700', textTransform: 'uppercase' }}>
+                                                    {statusText}
+                                                </Text>
+                                            ) : null}
+                                        </View>
+                                    ) : (
+                                        <>
+                                            <Ionicons name="power" size={44} color="#FFF" style={{ marginBottom: 2 }} />
+                                            <Text style={[styles.sosButtonText, { fontSize: 44, letterSpacing: 4 }]}>SOS</Text>
+                                        </>
+                                    )}
+                                </LinearGradient>
+                            </Pressable>
+                        </Animated.View>
+                    </View>
 
-            {/* Completely invisible CameraView offscreen for background media capture */}
-            <CameraView
-                ref={cameraRef}
-                style={{ position: 'absolute', width: 1, height: 1, top: -500, left: -500, opacity: 0.001, zIndex: -999 }}
-                mode={camMode}
-                facing={camFacing}
-            />
-        </SafeAreaView>
+                    <Text style={[styles.safetyNote, { color: colors.textMuted }]}>
+                        Activating SOS will immediately capture situational media and dispatch it to authorities and trusted contacts.
+                    </Text>
+                </View>
+
+                <ConfirmationModal
+                    visible={showConfirm}
+                    title="Emergency SOS"
+                    message="Are you sure you need emergency assistance? This will activate the SOS protocol."
+                    onConfirm={triggerSOS}
+                    onCancel={() => setShowConfirm(false)}
+                    confirmText="Confirm SOS"
+                    cancelText="Cancel"
+                    danger
+                />
+
+                {/* Completely invisible CameraView offscreen for background media capture */}
+                <CameraView
+                    ref={cameraRef}
+                    style={{ position: 'absolute', width: 1, height: 1, top: -500, left: -500, opacity: 0.001, zIndex: -999 }}
+                    mode={camMode}
+                    facing={camFacing}
+                />
+            </SafeAreaView>
+        </View>
     );
 }
 

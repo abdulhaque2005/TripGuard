@@ -1,8 +1,9 @@
-import { View, Text, ScrollView, Pressable, Switch, Alert, StyleSheet, Image } from "react-native";
+import { View, Text, ScrollView, Pressable, Switch, Alert, StyleSheet, Image, Share } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
+import * as Clipboard from "expo-clipboard";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useTheme } from "../../context/ThemeContext";
 import { useAuth } from "../../context/AuthContext";
@@ -124,6 +125,16 @@ export default function Profile() {
                         }
                     }
                 },
+                {
+                    text: "Remove Photo",
+                    style: "destructive",
+                    onPress: async () => {
+                        setAvatarUri(null);
+                        const key = `user_avatar_${user?.email || user?._id}`;
+                        await AsyncStorage.removeItem(key);
+                        Alert.alert("Removed", "Your profile photo has been removed locally.");
+                    }
+                },
                 { text: "Cancel", style: "cancel" }
             ]
         );
@@ -136,6 +147,23 @@ export default function Profile() {
         } catch (e) {
             console.log("Logout error:", e);
         }
+    };
+
+    const handleShareCode = async () => {
+        if (!profileData?.uniqueCode) return;
+        try {
+            await Share.share({
+                message: `Hey! Join my trip on TripGuard.\nMy unique invite code is: ${profileData.uniqueCode}`,
+            });
+        } catch (error) {
+            console.error("Error sharing code", error);
+        }
+    };
+
+    const handleCopyCode = async () => {
+        if (!profileData?.uniqueCode) return;
+        await Clipboard.setStringAsync(profileData.uniqueCode);
+        Alert.alert("Copied!", "Invite code copied to clipboard.");
     };
 
     const menuItems = [
@@ -173,7 +201,24 @@ export default function Profile() {
                     {profileData?.uniqueCode && (
                         <View style={{ marginTop: 20, padding: 12, borderRadius: 12, backgroundColor: colors.bg, borderWidth: 1, borderColor: colors.border, width: "100%", alignItems: "center", borderStyle: "dashed" }}>
                             <Text style={{ fontSize: 11, color: colors.textSecondary, textTransform: "uppercase", fontWeight: "600", marginBottom: 4 }}>My Unique Invite Code</Text>
-                            <Text selectable style={{ fontSize: 20, fontWeight: "800", color: colors.primary, letterSpacing: 2 }}>{profileData.uniqueCode}</Text>
+                            <Text selectable style={{ fontSize: 22, fontWeight: "800", color: colors.primary, letterSpacing: 2, marginBottom: 12 }}>{profileData.uniqueCode}</Text>
+
+                            <View style={{ flexDirection: "row", gap: 12 }}>
+                                <Pressable
+                                    onPress={handleCopyCode}
+                                    style={{ flexDirection: "row", alignItems: "center", backgroundColor: colors.primary + "15", paddingHorizontal: 16, paddingVertical: 8, borderRadius: 8 }}
+                                >
+                                    <Ionicons name="copy-outline" size={16} color={colors.primary} />
+                                    <Text style={{ fontSize: 13, fontWeight: "700", color: colors.primary, marginLeft: 6 }}>Copy Code</Text>
+                                </Pressable>
+                                <Pressable
+                                    onPress={handleShareCode}
+                                    style={{ flexDirection: "row", alignItems: "center", backgroundColor: colors.success + "15", paddingHorizontal: 16, paddingVertical: 8, borderRadius: 8 }}
+                                >
+                                    <Ionicons name="share-social-outline" size={16} color={colors.success} />
+                                    <Text style={{ fontSize: 13, fontWeight: "700", color: colors.success, marginLeft: 6 }}>Share Code</Text>
+                                </Pressable>
+                            </View>
                         </View>
                     )}
                 </View>

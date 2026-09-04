@@ -1,7 +1,12 @@
 import axios from "axios";
 import Constants from "expo-constants";
+let hostIp = "192.168.1.107";
+const debuggerHost = Constants.expoConfig?.hostUri || Constants.manifest?.debuggerHost || Constants.manifest2?.extra?.expoGo?.debuggerHost;
+if (debuggerHost) {
+    hostIp = debuggerHost.split(":")[0];
+}
 
-export const BASE_DOMAIN = "https://backend-six-pi-90.vercel.app";
+export const BASE_DOMAIN = `http://${hostIp}:5000`;
 export const API_BASE_URL = `${BASE_DOMAIN}/api`;
 
 const api = axios.create({
@@ -26,7 +31,6 @@ api.interceptors.request.use(async (config) => {
                 config.headers.Authorization = `Bearer ${token}`;
             }
         } catch (err) {
-            console.log("Token fetch error:", err);
         }
     }
     return config;
@@ -45,28 +49,15 @@ api.interceptors.response.use(
     }
 );
 
-export const getRequest = async (url) => {
-    const response = await api.get(url);
-    return response.data;
-};
 
-export const postRequest = async (url, data) => {
-    const response = await api.post(url, data);
-    return response.data;
-};
 
-export const putRequest = async (url, data) => {
-    const response = await api.put(url, data);
-    return response.data;
-};
 
-export const deleteRequest = async (url) => {
-    const response = await api.delete(url);
-    return response.data;
-};
+export const getRequest = async (url) => (await api.get(url)).data;
+export const postRequest = async (url, data) => (await api.post(url, data)).data;
+export const putRequest = async (url, data) => (await api.put(url, data)).data;
+export const deleteRequest = async (url) => (await api.delete(url)).data;
 
 export const uploadMedia = async (url, formData) => {
-    // Overcome React Native Axios FormData 'Network Error' bug by using native fetch
     let token = "";
     if (_getToken) {
         try { token = await _getToken(); } catch (e) { }

@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "../context/ThemeContext";
 
-export default function Input({ label, value, onChangeText, placeholder, secureTextEntry, keyboardType, multiline, icon }) {
+export default function Input({ label, value, onChangeText, placeholder, secureTextEntry, keyboardType, multiline, icon, error }) {
     const { colors, isDark } = useTheme();
     const [isFocused, setIsFocused] = useState(false);
     const [isPasswordVisible, setIsPasswordVisible] = useState(false);
@@ -16,8 +16,8 @@ export default function Input({ label, value, onChangeText, placeholder, secureT
                 styles.inputContainer,
                 {
                     backgroundColor: colors.inputBg,
-                    borderColor: isFocused ? colors.primary : colors.border,
-                    borderWidth: 1.5,
+                    borderColor: error ? (colors.error || "#EF4444") : (isFocused ? colors.primary : colors.border),
+                    borderWidth: error ? 1.5 : (isFocused ? 1.5 : 1),
                     shadowColor: isDark ? "transparent" : "#000",
                     elevation: isDark ? 0 : 3,
                     shadowOffset: { width: 0, height: 2 },
@@ -63,6 +63,12 @@ export default function Input({ label, value, onChangeText, placeholder, secureT
                     </Pressable>
                 )}
             </View>
+            {error ? (
+                <View style={styles.errorWrapper}>
+                    <Ionicons name="alert-circle" size={14} color="#FFF" style={{ marginRight: 4 }} />
+                    <Text style={styles.errorText}>{error}</Text>
+                </View>
+            ) : null}
         </View>
     );
 }
@@ -101,5 +107,26 @@ const styles = StyleSheet.create({
     },
     rightIcon: {
         paddingRight: 16,
+    },
+    errorWrapper: {
+        flexDirection: "row",
+        alignItems: "center",
+        backgroundColor: "#EF4444",
+        alignSelf: "flex-start",
+        paddingHorizontal: 8,
+        paddingVertical: 5,
+        borderRadius: 6,
+        marginTop: 6,
+        marginLeft: 4,
+        shadowColor: "#EF4444",
+        shadowOpacity: 0.3,
+        shadowRadius: 4,
+        shadowOffset: { width: 0, height: 2 },
+        elevation: 2
+    },
+    errorText: {
+        color: "#FFF",
+        fontSize: 12,
+        fontWeight: "700",
     }
 });

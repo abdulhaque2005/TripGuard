@@ -13,6 +13,7 @@ import PrimaryButton from "../../components/PrimaryButton";
 import Loader from "../../components/Loader";
 import EmptyState from "../../components/EmptyState";
 import ErrorState from "../../components/ErrorState";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 
 const INCIDENT_TYPES = ["Accident", "Lost Item", "Theft", "Medical", "Travel Problem", "Other"];
 
@@ -37,9 +38,22 @@ export default function Incidents() {
     });
 
     useEffect(() => {
-        if (autoOpenModal) {
-            setModalVisible(true);
-        }
+        const restoreDraft = async () => {
+            if (autoOpenModal) {
+                try {
+                    const draft = await AsyncStorage.getItem('incident_draft');
+                    if (draft) {
+                        setForm(JSON.parse(draft));
+                        await AsyncStorage.removeItem('incident_draft');
+                    }
+                } catch (e) {
+                    console.error("Failed to restore incident draft", e);
+                }
+                setModalVisible(true);
+            }
+        };
+        restoreDraft();
+
         if (mediaUri) {
             setCurrentMediaUri(mediaUri);
             setCurrentMediaType(mediaType);
@@ -123,7 +137,12 @@ export default function Incidents() {
         }
     };
 
-    const goToCamera = () => {
+    const goToCamera = async () => {
+        try {
+            await AsyncStorage.setItem('incident_draft', JSON.stringify(form));
+        } catch (e) {
+            console.error("Failed to save draft", e);
+        }
         setModalVisible(false);
         router.push("/camera");
     };

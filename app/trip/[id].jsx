@@ -1,4 +1,4 @@
-import { View, Text, ScrollView, Pressable, Alert, StyleSheet, Share } from "react-native";
+import { View, Text, ScrollView, Pressable, Alert, StyleSheet, Share, Modal } from "react-native";
 import { useState, useEffect } from "react";
 import { useLocalSearchParams, router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
@@ -7,7 +7,7 @@ import MapView, { Marker } from "react-native-maps";
 import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
 import { useTheme } from "../../context/ThemeContext";
-import { getRequest, putRequest, deleteRequest } from "../../services/api";
+import { getRequest, putRequest, deleteRequest, postRequest } from "../../services/api";
 import useLocation from "../../hooks/useLocation";
 import StatusBadge from "../../components/StatusBadge";
 import PrimaryButton from "../../components/PrimaryButton";
@@ -16,7 +16,6 @@ import Loader from "../../components/Loader";
 import ErrorState from "../../components/ErrorState";
 import ConfirmationModal from "../../components/ConfirmationModal";
 import Input from "../../components/Input";
-import { Modal } from "react-native";
 
 export default function TripDetail() {
     const { id } = useLocalSearchParams();
@@ -139,6 +138,7 @@ export default function TripDetail() {
                             <div class="row"><b>Destination:</b> <span class="val">${trip.destination}</span></div>
                             <div class="row"><b>Status:</b> <span class="val" style="color: ${trip.status === 'active' ? '#2eaa65' : '#888'}">${trip.status.toUpperCase()}</span></div>
                             <div class="row"><b>Allocated Budget:</b> <span class="val">₹${trip.budget || 0}</span></div>
+                            <div class="row"><b>Joined Friends:</b> <span class="val">${trip.members?.length || 0} Member(s)</span></div>
                             <div class="row"><b>Start Date:</b> <span class="val">${formatDate(trip.startDate) || "TBD"}</span></div>
                             <div class="row"><b>End Date:</b> <span class="val">${formatDate(trip.endDate) || "TBD"}</span></div>
                         </div>
@@ -170,7 +170,6 @@ export default function TripDetail() {
                 Alert.alert("Error", "Sharing is not available on this device");
             }
         } catch (err) {
-            console.log(err);
             Alert.alert("PDF Error", "Could not generate or share PDF.");
         }
     };
@@ -282,6 +281,18 @@ export default function TripDetail() {
                             <Text style={[styles.desc, { color: colors.textSecondary }]}>{trip.description}</Text>
                         </>
                     ) : null}
+
+                    {trip.members && trip.members.length > 0 && (
+                        <>
+                            <View style={[styles.divider, { backgroundColor: colors.border }]} />
+                            <View style={{ flexDirection: "row", alignItems: "center" }}>
+                                <Ionicons name="people-circle-outline" size={26} color={colors.primary} />
+                                <Text style={[styles.desc, { color: colors.textSecondary, marginLeft: 8, marginTop: 0, fontWeight: "600" }]}>
+                                    {trip.members.length} Friend(s) Joined
+                                </Text>
+                            </View>
+                        </>
+                    )}
                 </View>
 
                 {location && (

@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import * as Contacts from "expo-contacts";
+import { Alert, Linking } from "react-native";
 
 export default function useContacts() {
     const [contacts, setContacts] = useState([]);
@@ -26,6 +27,14 @@ export default function useContacts() {
                 setPermission({ granted: false });
                 setError("Contacts permission denied");
                 setLoading(false);
+                Alert.alert(
+                    "Permission Required",
+                    "Please enable Contacts permission from your phone's settings to import emergency contacts.",
+                    [
+                        { text: "Cancel", style: "cancel" },
+                        { text: "Open Settings", onPress: () => Linking.openSettings() }
+                    ]
+                );
                 return;
             }
 
@@ -47,7 +56,9 @@ export default function useContacts() {
                 setContacts(formatted);
             }
         } catch (err) {
+            console.error("Contacts Error:", err);
             setError("Could not load contacts");
+            Alert.alert("Error", "Could not load contacts from this device. Please try again.");
         } finally {
             setLoading(false);
         }

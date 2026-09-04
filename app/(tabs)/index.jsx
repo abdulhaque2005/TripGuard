@@ -14,6 +14,8 @@ import PrimaryButton from "../../components/PrimaryButton";
 import useLocation from "../../hooks/useLocation";
 import IncidentCard from "../../components/IncidentCard";
 import StatusBadge from "../../components/StatusBadge";
+import useContacts from "../../hooks/useContacts";
+import Loader from "../../components/Loader";
 
 export default function Home() {
     const { colors, isDark } = useTheme();
@@ -28,7 +30,26 @@ export default function Home() {
     const [creatingTrip, setCreatingTrip] = useState(false);
     const [savingContact, setSavingContact] = useState(false);
     const [menuVisible, setMenuVisible] = useState(false);
+    const [pickerVisible, setPickerVisible] = useState(false);
+    const [existingContactModalVisible, setExistingContactModalVisible] = useState(false);
+    const [primaryContact, setPrimaryContact] = useState(null);
+    const [contactSearch, setContactSearch] = useState("");
     const scrollX = useRef(new Animated.Value(0)).current;
+    const shownWelcomeModalRef = useRef(false);
+
+    const { contacts: phonebookContacts, getContacts, loading: phonebookLoading, permission, error: phonebookError } = useContacts();
+
+    const filteredPhonebook = (phonebookContacts || []).filter(c =>
+        c.name.toLowerCase().includes(contactSearch.toLowerCase()) ||
+        (c.phone && c.phone.includes(contactSearch))
+    );
+
+    const openContactPicker = async () => {
+        if (!permission.granted) {
+            await getContacts();
+        }
+        setPickerVisible(true);
+    };
 
     const handleCreateSuggestedTrip = async () => {
         if (!selectedSuggested) return;
@@ -90,6 +111,14 @@ export default function Home() {
             const contacts = await getRequest("/contacts");
             if (!contacts || contacts.length === 0) {
                 setOnboardingVisible(true);
+            } else if (!shownWelcomeModalRef.current) {
+                const hasShown = await AsyncStorage.getItem("hasShownTrustedContact_" + user?.id);
+                if (!hasShown) {
+                    setPrimaryContact(contacts[0]);
+                    setExistingContactModalVisible(true);
+                    await AsyncStorage.setItem("hasShownTrustedContact_" + user?.id, "true");
+                }
+                shownWelcomeModalRef.current = true;
             }
 
             const trips = await getRequest("/trips");
@@ -456,7 +485,7 @@ export default function Home() {
                     <View style={{ backgroundColor: colors.bg, borderTopLeftRadius: 30, borderTopRightRadius: 30, overflow: 'hidden', paddingBottom: 30 }}>
                         {selectedSuggested && (
                             <>
-                                <Image source={{ uri: selectedSuggested.image }} style={{ width: '100%', height: 200 }} />
+                                <Image source={selectedSuggested.image} style={{ width: '100%', height: 200 }} />
                                 <Pressable
                                     style={{ position: 'absolute', top: 16, right: 16, width: 36, height: 36, borderRadius: 18, backgroundColor: "rgba(0,0,0,0.5)", alignItems: 'center', justifyContent: 'center' }}
                                     onPress={() => setSelectedSuggested(null)}
@@ -508,6 +537,13 @@ export default function Home() {
                             For your safety, please add at least one trusted emergency contact before continuing. This information will be used to send an SOS.
                         </Text>
 
+                        <Pressable onPress={openContactPicker} style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: colors.card, padding: 14, borderRadius: 12, marginBottom: 15, justifyContent: 'center', borderColor: colors.primary, borderWidth: 1 }}>
+                            <Ionicons name="people-circle" size={24} color={colors.primary} />
+                            <Text style={{ color: colors.primary, fontWeight: '700', marginLeft: 8 }}>Sync Device Contacts</Text>
+                        </Pressable>
+
+                        <Text style={{ textAlign: 'center', color: colors.textSecondary, marginBottom: 15, fontSize: 13, fontWeight: '700' }}>OR ENTER MANUALLY</Text>
+
                         <Input icon="person-outline" label="Contact Name *" value={onboardingForm.name} onChangeText={(v) => setOnboardingForm({ ...onboardingForm, name: v })} placeholder="e.g. Guardian / Family" />
                         <Input icon="call-outline" label="Phone Number *" value={onboardingForm.phone} onChangeText={(v) => setOnboardingForm({ ...onboardingForm, phone: v })} placeholder="e.g. +91 9876543210" keyboardType="phone-pad" />
                         <Input icon="mail-outline" label="Email Address (SOS Backup)" value={onboardingForm.email} onChangeText={(v) => setOnboardingForm({ ...onboardingForm, email: v })} placeholder="e.g. family@example.com" keyboardType="email-address" />
@@ -515,6 +551,74 @@ export default function Home() {
                         <PrimaryButton title="Save & Secure App" onPress={submitOnboarding} loading={savingContact} style={{ marginTop: 20 }} />
                     </View>
                 </KeyboardAvoidingView>
+            </Modal>
+
+            <Modal visible={pickerVisible} animationType="slide" transparent>
+                <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: 60, paddingHorizontal: 20 }}>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                        <Text style={{ fontSize: 24, fontWeight: 'bold', color: colors.text }}>Sync Contacts</Text>
+                        <Pressable onPress={() => setPickerVisible(false)}>
+                            <Ionicons name="close-circle" size={32} color={colors.textSecondary} />
+                        </Pressable>
+                    </View>
+
+                    <Input icon="search-outline" placeholder="Search contacts..." value={contactSearch} onChangeText={setContactSearch} />
+
+                    {phonebookError ? (
+                        <View style={{ alignItems: 'center', marginTop: 50 }}>
+                            <Ionicons name="alert-circle" size={48} color={colors.primary} />
+                            <Text style={{ color: colors.text, fontSize: 16, marginTop: 15, textAlign: 'center' }}>Please allow Contacts access in your device settings to use this feature.</Text>
+                        </View>
+                    ) : phonebookLoading && phonebookContacts.length === 0 ? <Loader /> : (
+                        <FlatList
+                            data={filteredPhonebook}
+                            keyExtractor={(i) => i.id.toString()}
+                            renderItem={({ item }) => (
+                                <Pressable
+                                    style={{ padding: 18, borderBottomWidth: 1, borderColor: colors.border, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}
+                                    onPress={() => {
+                                        setOnboardingForm({ name: item.name, phone: item.phone || "", email: item.email || "" });
+                                        setPickerVisible(false);
+                                    }}
+                                >
+                                    <View>
+                                        <Text style={{ fontSize: 17, color: colors.text, fontWeight: '700', marginBottom: 4 }}>{item.name}</Text>
+                                        <Text style={{ color: colors.textSecondary, fontSize: 13 }}>{item.phone}</Text>
+                                    </View>
+                                    <Ionicons name="add-circle" size={24} color={colors.primary} />
+                                </Pressable>
+                            )}
+                        />
+                    )}
+                </View>
+            </Modal>
+
+            {/* Existing User Modal */}
+            <Modal visible={existingContactModalVisible} animationType="fade" transparent>
+                <View style={styles.onboardingOverlay}>
+                    <View style={[styles.onboardingCard, { backgroundColor: colors.bg }]}>
+                        <Ionicons name="shield-checkmark" size={60} color={colors.success} style={{ alignSelf: "center", marginBottom: 15 }} />
+                        <Text style={[styles.onboardingTitle, { color: colors.text }]}>Trusted Contact Review</Text>
+                        <Text style={[styles.onboardingSub, { color: colors.textSecondary }]}>
+                            Is this still your primary trusted emergency contact?
+                        </Text>
+
+                        <View style={{ backgroundColor: colors.card, padding: 18, borderRadius: 16, borderWidth: 1, borderColor: colors.border, marginBottom: 25, shadowColor: "#000", shadowOpacity: 0.1, shadowRadius: 10, elevation: 5 }}>
+                            <Text style={{ fontSize: 20, color: colors.text, fontWeight: '900', marginBottom: 4 }}>{primaryContact?.name}</Text>
+                            <Text style={{ color: colors.textSecondary, fontSize: 15, fontWeight: '500' }}>{primaryContact?.phone}</Text>
+                            {primaryContact?.email ? <Text style={{ color: colors.primary, fontSize: 13, marginTop: 4 }}>{primaryContact.email}</Text> : null}
+                        </View>
+
+                        <PrimaryButton title="Yes, Keep It (Save)" onPress={() => setExistingContactModalVisible(false)} style={{ marginBottom: 12 }} />
+                        <Pressable onPress={() => {
+                            setExistingContactModalVisible(false);
+                            setOnboardingForm({ name: primaryContact?.name || "", phone: primaryContact?.phone || "", email: primaryContact?.email || "" });
+                            setOnboardingVisible(true);
+                        }} style={{ padding: 10 }}>
+                            <Text style={{ color: colors.primary, textAlign: 'center', fontWeight: '800', fontSize: 15 }}>No, Edit Contact</Text>
+                        </Pressable>
+                    </View>
+                </View>
             </Modal>
         </SafeAreaView >
     );

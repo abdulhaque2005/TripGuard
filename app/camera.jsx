@@ -2,7 +2,7 @@ import { View, Text, Pressable, Image, StyleSheet } from "react-native";
 import { useState, useEffect } from "react";
 import { router } from "expo-router";
 import { CameraView, useCameraPermissions, useMicrophonePermissions } from "expo-camera";
-import { Video } from "expo-av";
+import { useVideoPlayer, VideoView } from "expo-video";
 import { Ionicons } from "@expo/vector-icons";
 import Slider from "@react-native-community/slider";
 import { useTheme } from "../context/ThemeContext";
@@ -18,6 +18,11 @@ export default function CameraScreen() {
         setZoom, toggleFacing, toggleFlash, toggleMode,
         takePhoto, startRecording, stopRecording, retake
     } = useCamera();
+
+    const player = useVideoPlayer(video, player => {
+        player.loop = true;
+        player.play();
+    });
 
     const requestAllPermissions = async () => {
         await requestCamPermission();
@@ -59,12 +64,11 @@ export default function CameraScreen() {
                 {photo ? (
                     <Image source={{ uri: photo }} style={styles.preview} />
                 ) : (
-                    <Video
-                        source={{ uri: video }}
+                    <VideoView
+                        player={player}
                         style={styles.preview}
-                        useNativeControls
-                        resizeMode="contain"
-                        isLooping
+                        allowsFullscreen
+                        allowsPictureInPicture
                     />
                 )}
 

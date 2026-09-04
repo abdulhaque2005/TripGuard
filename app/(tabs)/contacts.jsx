@@ -6,11 +6,21 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useTheme } from "../../context/ThemeContext";
 import { getRequest, postRequest, deleteRequest } from "../../services/api";
 import useContacts from "../../hooks/useContacts";
+import * as yup from "yup";
 import SearchBar from "../../components/SearchBar";
 import Input from "../../components/Input";
 import Loader from "../../components/Loader";
 import EmptyState from "../../components/EmptyState";
 import PrimaryButton from "../../components/PrimaryButton";
+
+const contactSchema = yup.object().shape({
+    name: yup.string().trim().required("Name is required"),
+    phone: yup.string().trim()
+        .test('len', 'Please enter a valid phone number (min 6 digits)', val => val && val.replace(/[^0-9+]/g, '').length >= 6)
+        .required("Phone is required"),
+    email: yup.string().trim().email("Please enter a valid email address").optional()
+        .test('is-empty-or-valid', "Please enter a valid email address", value => !value || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value))
+});
 
 export default function ContactsScreen() {
     const { colors } = useTheme();
@@ -28,10 +38,13 @@ export default function ContactsScreen() {
     }, []);
 
     const handleAddCustom = async () => {
-        if (!customContact.name.trim() || !customContact.phone.trim()) {
-            Alert.alert("Validation Error", "Name and Phone are required.");
+        try {
+            await contactSchema.validate(customContact);
+        } catch (err) {
+            Alert.alert("Validation Error", err.message);
             return;
         }
+
         try {
             setSaving(true);
             const newContact = await postRequest("/contacts", {
@@ -56,7 +69,6 @@ export default function ContactsScreen() {
             const data = await getRequest("/contacts");
             setEmergencyContacts(data);
         } catch (err) {
-            console.log("Contacts error:", err);
         } finally {
             setLoading(false);
         }
@@ -177,11 +189,9 @@ export default function ContactsScreen() {
                                         ) : null}
                                     </View>
 
-                                    {isEmergency && (
-                                        <Pressable onPress={() => handleCall(item.phone)} style={styles.callBtn}>
-                                            <Ionicons name="call" size={20} color={colors.success} />
-                                        </Pressable>
-                                    )}
+                                    <Pressable onPress={() => handleCall(item.phone)} style={styles.callBtn}>
+                                        <Ionicons name="call" size={20} color={colors.success} />
+                                    </Pressable>
 
                                     <Pressable
                                         onPress={() => handleToggleEmergency(item)}
