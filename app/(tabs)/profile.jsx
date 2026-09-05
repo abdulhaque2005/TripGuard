@@ -85,59 +85,60 @@ export default function Profile() {
     };
 
     const handlePickImage = async () => {
-        Alert.alert(
-            "Profile Photo",
-            "Choose a method to set your profile picture",
-            [
-                {
-                    text: "Camera",
-                    onPress: async () => {
-                        const { status } = await ImagePicker.requestCameraPermissionsAsync();
-                        if (status !== "granted") {
-                            Alert.alert("Permission Denied", "Camera permission is required.");
-                            return;
-                        }
-                        const result = await ImagePicker.launchCameraAsync({
-                            allowsEditing: true,
-                            aspect: [1, 1],
-                            quality: 0.5,
-                        });
-                        if (!result.canceled) {
-                            await uploadImageToServer(result.assets[0].uri);
-                        }
+        const options = [
+            {
+                text: "Camera",
+                onPress: async () => {
+                    const { status } = await ImagePicker.requestCameraPermissionsAsync();
+                    if (status !== "granted") {
+                        Alert.alert("Permission Denied", "Camera permission is required.");
+                        return;
                     }
-                },
-                {
-                    text: "Gallery",
-                    onPress: async () => {
-                        const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-                        if (status !== "granted") {
-                            Alert.alert("Permission Denied", "Gallery permission is required.");
-                            return;
-                        }
-                        const result = await ImagePicker.launchImageLibraryAsync({
-                            allowsEditing: true,
-                            aspect: [1, 1],
-                            quality: 0.5,
-                        });
-                        if (!result.canceled) {
-                            await uploadImageToServer(result.assets[0].uri);
-                        }
+                    const result = await ImagePicker.launchCameraAsync({
+                        allowsEditing: true,
+                        aspect: [1, 1],
+                        quality: 0.5,
+                    });
+                    if (!result.canceled) {
+                        await uploadImageToServer(result.assets[0].uri);
                     }
-                },
-                {
-                    text: "Remove Photo",
-                    style: "destructive",
-                    onPress: async () => {
-                        setAvatarUri(null);
-                        const key = `user_avatar_${user?.email || user?._id}`;
-                        await AsyncStorage.removeItem(key);
-                        Alert.alert("Removed", "Your profile photo has been removed locally.");
+                }
+            },
+            {
+                text: "Gallery",
+                onPress: async () => {
+                    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+                    if (status !== "granted") {
+                        Alert.alert("Permission Denied", "Gallery permission is required.");
+                        return;
                     }
-                },
-                { text: "Cancel", style: "cancel" }
-            ]
-        );
+                    const result = await ImagePicker.launchImageLibraryAsync({
+                        allowsEditing: true,
+                        aspect: [1, 1],
+                        quality: 0.5,
+                    });
+                    if (!result.canceled) {
+                        await uploadImageToServer(result.assets[0].uri);
+                    }
+                }
+            },
+            { text: "Cancel", style: "cancel" }
+        ];
+
+        if (avatarUri || (profileData && profileData.avatar)) {
+            options.splice(2, 0, {
+                text: "Remove Photo",
+                style: "destructive",
+                onPress: async () => {
+                    setAvatarUri(null);
+                    const key = `user_avatar_${user?.email || user?._id}`;
+                    await AsyncStorage.removeItem(key);
+                    Alert.alert("Removed", "Your profile photo has been removed locally.");
+                }
+            });
+        }
+
+        Alert.alert("Profile Photo", "Choose a method to set your profile picture", options);
     };
 
     const handleLogout = async () => {

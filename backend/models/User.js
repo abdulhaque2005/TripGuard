@@ -39,6 +39,13 @@ const userSchema = new mongoose.Schema({
         tripTitle: String,
         inviterName: String
     }],
+    documents: [{
+        type: { type: String, default: "Other" },
+        uri: { type: String },
+        name: { type: String },
+        mimeType: { type: String },
+        date: { type: String },
+    }],
     createdAt: {
         type: Date,
         default: Date.now,

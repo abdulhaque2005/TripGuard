@@ -1,10 +1,15 @@
-import { View, Text, FlatList, Pressable, Image, Alert, StyleSheet } from "react-native";
-import { useState } from "react";
+import { Platform, View, Text, FlatList, Pressable, Image, Alert, StyleSheet } from "react-native";
+import { useState, useEffect } from "react";
 import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
 import * as ImagePicker from "expo-image-picker";
+import * as DocumentPicker from "expo-document-picker";
+import * as Sharing from "expo-sharing";
+import * as IntentLauncher from "expo-intent-launcher";
+import * as FileSystem from "expo-file-system/legacy";
 import { useTheme } from "../context/ThemeContext";
+import api, { BASE_DOMAIN, uploadMedia, getRequest, deleteRequest } from "../services/api";
 import PrimaryButton from "../components/PrimaryButton";
 import EmptyState from "../components/EmptyState";
 import ConfirmationModal from "../components/ConfirmationModal";
@@ -23,53 +28,138 @@ export default function Documents() {
     const [documents, setDocuments] = useState([]);
     const [deleteIndex, setDeleteIndex] = useState(null);
 
-    const pickImage = async (docType) => {
-        const result = await ImagePicker.launchImageLibraryAsync({
-            mediaTypes: ["images"],
-            quality: 0.8,
-        });
+    useEffect(() => {
+        fetchDocuments();
+    }, []);
 
-        if (!result.canceled) {
-            setDocuments((prev) => [
-                ...prev,
-                {
-                    id: Date.now().toString(),
-                    type: docType,
-                    uri: result.assets[0].uri,
-                    date: new Date().toLocaleDateString(),
-                },
-            ]);
+    const fetchDocuments = async () => {
+        try {
+            const user = await getRequest("/auth/profile");
+            if (user && user.documents) {
+                const formattedDocs = user.documents.map(doc => ({
+                    id: doc._id,
+                    type: doc.type,
+                    uri: doc.uri.startsWith("http") ? doc.uri : `${BASE_DOMAIN}${doc.uri}`,
+                    name: doc.name,
+                    mimeType: doc.mimeType,
+                    date: doc.date
+                }));
+                setDocuments(formattedDocs);
+            }
+        } catch (error) {
+            console.error("Error fetching documents:", error);
         }
     };
 
-    const scanDocument = async (docType) => {
+    const handleUpload = async (asset, docType, updateIndex) => {
+        const formData = new FormData();
+        formData.append("type", docType);
+        formData.append("document", {
+            uri: asset.uri,
+            name: asset.name || "document.pdf",
+            type: asset.mimeType || "application/pdf"
+        });
+
+        try {
+            if (updateIndex !== null) {
+                const oldDocId = documents[updateIndex]?.id;
+                if (oldDocId) {
+                    try { await deleteRequest(`/auth/document/${oldDocId}`); } catch (e) { }
+                }
+            }
+            await uploadMedia("/auth/document", formData);
+            fetchDocuments();
+        } catch (err) {
+            console.error("Upload failed", err);
+            Alert.alert("Error", "Could not upload document.");
+        }
+    };
+
+    const pickDocument = async (docType, updateIndex = null) => {
+        try {
+            const result = await DocumentPicker.getDocumentAsync({
+                type: "*/*",
+                copyToCacheDirectory: true,
+            });
+
+            if (!result.canceled) {
+                await handleUpload(result.assets[0], docType, updateIndex);
+            }
+        } catch (error) {
+            console.error("Error picking document:", error);
+        }
+    };
+
+    const scanDocument = async (docType, updateIndex = null) => {
         const result = await ImagePicker.launchCameraAsync({
             quality: 0.8,
         });
 
         if (!result.canceled) {
-            setDocuments((prev) => [
-                ...prev,
-                {
-                    id: Date.now().toString(),
-                    type: docType,
-                    uri: result.assets[0].uri,
-                    date: new Date().toLocaleDateString(),
-                },
-            ]);
+            await handleUpload({ ...result.assets[0], name: "scanned_image.jpg", mimeType: "image/jpeg" }, docType, updateIndex);
         }
+    };
+
+    const handleViewDocument = async (uri, mimeType) => {
+        try {
+            if (Platform.OS === 'android') {
+                const contentUri = await FileSystem.getContentUriAsync(uri);
+                await IntentLauncher.startActivityAsync('android.intent.action.VIEW', {
+                    data: contentUri,
+                    flags: 1,
+                    type: mimeType || "*/*",
+                });
+            } else {
+                const isAvailable = await Sharing.isAvailableAsync();
+                if (isAvailable) {
+                    await Sharing.shareAsync(uri);
+                } else {
+                    Alert.alert("Error", "View functionality is not supported on this device.");
+                }
+            }
+        } catch (error) {
+            console.error("Error viewing document:", error);
+            Alert.alert("Error", "Could not open the document directly. Ensure you have a viewer app installed for this file type.");
+        }
+    };
+
+    const handleDocumentAction = (index, docType, uri, mimeType) => {
+        Alert.alert("Manage Document", `What do you want to do with ${docType}?`, [
+            { text: "View", onPress: () => handleViewDocument(uri, mimeType) },
+            { text: "Update", onPress: () => handleUpdateOptions(index, docType) },
+            { text: "Delete", onPress: () => setDeleteIndex(index), style: "destructive" },
+            { text: "Cancel", style: "cancel" },
+        ]);
+    };
+
+    const handleUpdateOptions = (index, docType) => {
+        Alert.alert("Update Document", `Choose how to update ${docType}`, [
+            { text: "Camera (Scan)", onPress: () => scanDocument(docType, index) },
+            { text: "Upload File", onPress: () => pickDocument(docType, index) },
+            { text: "Cancel", style: "cancel" },
+        ]);
     };
 
     const handleAdd = (docType) => {
         Alert.alert("Add Document", `Choose how to add ${docType}`, [
             { text: "Camera (Scan)", onPress: () => scanDocument(docType) },
-            { text: "Gallery", onPress: () => pickImage(docType) },
+            { text: "Upload File", onPress: () => pickDocument(docType) },
             { text: "Cancel", style: "cancel" },
         ]);
     };
 
-    const handleDelete = () => {
-        setDocuments((prev) => prev.filter((_, i) => i !== deleteIndex));
+    const handleDelete = async () => {
+        const idToDelete = documents[deleteIndex]?.id;
+        if (idToDelete) {
+            try {
+                await deleteRequest(`/auth/document/${idToDelete}`);
+                fetchDocuments();
+            } catch (e) {
+                Alert.alert("Error", "Failed to delete from server.");
+            }
+        } else {
+            setDocuments((prev) => prev.filter((_, i) => i !== deleteIndex));
+        }
         setDeleteIndex(null);
     };
 
@@ -110,15 +200,23 @@ export default function Documents() {
                 <FlatList
                     data={documents}
                     keyExtractor={(item) => item.id}
-                    numColumns={2}
-                    columnWrapperStyle={{ gap: 12 }}
                     contentContainerStyle={documents.length === 0 && styles.emptyList}
                     renderItem={({ item, index }) => (
                         <Pressable
-                            onLongPress={() => setDeleteIndex(index)}
+                            onPress={() => handleViewDocument(item.uri, item.mimeType)}
+                            onLongPress={() => handleDocumentAction(index, item.type, item.uri, item.mimeType)}
                             style={[styles.docCard, { backgroundColor: colors.card, borderColor: colors.border }]}
                         >
-                            <Image source={{ uri: item.uri }} style={styles.docImage} />
+                            {item.mimeType?.startsWith('image/') || item.uri.match(/\.(jpeg|jpg|gif|png|webp)$/i) || item.name?.match(/\.(jpeg|jpg|gif|png|webp)$/i) || !item.name?.match(/\.(pdf|doc|docx|txt|zip)$/i) && item.uri.startsWith('file://') && !item.name ? (
+                                <Image source={{ uri: item.uri }} style={styles.docImage} />
+                            ) : (
+                                <View style={[styles.docImage, { justifyContent: 'center', alignItems: 'center', backgroundColor: colors.primary + "15" }]}>
+                                    <Ionicons name={item.name?.toLowerCase().endsWith('.pdf') ? "document" : "folder"} size={40} color={colors.primary} />
+                                    <Text style={{ fontSize: 10, color: colors.primary, marginTop: 4, paddingHorizontal: 8, textAlign: 'center' }} numberOfLines={1}>
+                                        {item.name ? (item.name.length > 15 ? item.name.substring(0, 15) + '...' : item.name) : "Document"}
+                                    </Text>
+                                </View>
+                            )}
                             <View style={styles.docInfo}>
                                 <Text style={[styles.docType, { color: colors.text }]} numberOfLines={1}>{item.type}</Text>
                                 <Text style={[styles.docDate, { color: colors.textMuted }]}>{item.date}</Text>

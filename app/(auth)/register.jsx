@@ -1,5 +1,6 @@
-import { View, Text, Pressable, Alert, StyleSheet, ImageBackground, KeyboardAvoidingView, Platform, Dimensions, TextInput } from "react-native";
+import { View, Text, Pressable, Alert, StyleSheet, ImageBackground, KeyboardAvoidingView, Platform, Dimensions, TextInput, ScrollView } from "react-native";
 import { useState, useCallback, useEffect } from "react";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router, Link } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "../../context/ThemeContext";
@@ -33,6 +34,7 @@ const registerSchema = yup.object().shape({
 
 export default function Register() {
     useWarmUpBrowser();
+    const insets = useSafeAreaInsets();
     const { colors, isDark } = useTheme();
     const { signUp, setActive, isLoaded } = useSignUp();
     const { isSignedIn } = useAuth();
@@ -192,7 +194,8 @@ export default function Register() {
                     style={StyleSheet.absoluteFill}
                 />
 
-                <View style={styles.scroll}>
+                <ScrollView contentContainerStyle={[styles.scroll, { paddingTop: insets.top }]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+                    <View style={{ flex: 1 }} />
                     <View style={styles.heroSection}>
                         <Text style={[styles.brandText]}>TripGuard</Text>
                         <Text style={[styles.brandSub, { color: isDark ? "#CCC" : "#444" }]}>T R A V E L</Text>
@@ -264,7 +267,7 @@ export default function Register() {
                             </Link>
                         </View>
                     </View>
-                </View>
+                </ScrollView>
             </ImageBackground>
         </KeyboardAvoidingView>
     );
@@ -277,8 +280,7 @@ const styles = StyleSheet.create({
         height: "100%",
     },
     scroll: {
-        flex: 1,
-        justifyContent: "flex-end",
+        flexGrow: 1,
     },
     heroSection: {
         alignItems: "center",

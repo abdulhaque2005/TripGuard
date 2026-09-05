@@ -96,17 +96,26 @@ export default function TripDetail() {
 
     const generateTripPDF = async () => {
         try {
+            setLoading(true);
+            let userContacts = [];
+            try {
+                const userProfile = await getRequest("/auth/profile");
+                userContacts = userProfile?.emergencyContacts || [];
+            } catch (e) { }
+
+            const combinedContacts = [...(trip.trustedPersons || []), ...userContacts];
+            const uniqueContacts = Array.from(new Map(combinedContacts.map(c => [c.phone, c])).values());
+
             const incidentsHtml = incidents.length > 0
-                ? `<div class="card">
-                    <div class="section-title">Trip Incidents (${incidents.length})</div>
+                ? `<div class="card" style="column-span: all; border-color: #fecdd3; background: #fffbfa;">
+                    <div class="section-title" style="color: #e11d48; border-bottom-color: #ffe4e6;">Reported Incidents (${incidents.length})</div>
                     ${incidents.map((inc, i) => `
-                        <div style="margin-bottom: 16px; padding: 14px; background: #fafafa; border-radius: 8px; border-left: 4px solid ${inc.severity === 'high' ? '#DC2626' : inc.severity === 'medium' ? '#F59E0B' : '#10B981'};">
-                            <div style="font-weight: 700; font-size: 16px; margin-bottom: 6px;">${i + 1}. ${inc.title || "Untitled Incident"}</div>
-                            <div class="row"><b>Type:</b> <span class="val">${inc.type || "General"}</span></div>
-                            <div class="row"><b>Severity:</b> <span class="val" style="color: ${inc.severity === 'high' ? '#DC2626' : inc.severity === 'medium' ? '#F59E0B' : '#10B981'}">${(inc.severity || "low").toUpperCase()}</span></div>
-                            <div class="row"><b>Date:</b> <span class="val">${formatDate(inc.createdAt) || "N/A"}</span></div>
-                            ${inc.description ? `<div style="margin-top: 8px; font-size: 14px; color: #555; line-height: 1.5;">${inc.description}</div>` : ""}
-                            ${inc.location ? `<div class="row"><b>Location:</b> <span class="val">${inc.location}</span></div>` : ""}
+                        <div class="incident-card">
+                            <div class="incident-title">${i + 1}. ${inc.title || "Untitled Incident"}</div>
+                            <div class="row"><b style="color: #be123c">Type:</b> <span class="val" style="color: #4c0519">${inc.type || "General"}</span></div>
+                            <div class="row"><b style="color: #be123c">Date:</b> <span class="val" style="color: #4c0519">${formatDate(inc.createdAt) || "N/A"}</span></div>
+                            ${inc.address ? `<div class="row"><b style="color: #be123c">Location:</b> <span class="val" style="color: #4c0519">${inc.address}</span></div>` : ""}
+                            ${inc.description ? `<div style="margin-top: 12px; font-size: 14px; color: #881337; line-height: 1.6; background: #ffffff; padding: 12px; border-radius: 6px; border: 1px dashed #fecdd3;">${inc.description}</div>` : ""}
                         </div>
                     `).join("")}
                 </div>`
@@ -117,48 +126,76 @@ export default function TripDetail() {
                     <head>
                         <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no" />
                         <style>
-                            body { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; padding: 20px; color: #222; }
-                            h1 { color: #DC2626; text-align: center; margin-bottom: 8px; font-size: 32px; }
-                            .subtitle { text-align: center; color: #888; font-size: 13px; margin-bottom: 30px; }
-                            .card { border: 1px solid #e0e0e0; padding: 25px; border-radius: 12px; margin-bottom: 25px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); }
-                            .row { display: flex; justify-content: space-between; margin-bottom: 12px; font-size: 16px; border-bottom: 1px dotted #f0f0f0; padding-bottom: 8px; }
-                            .row:last-child { border-bottom: none; }
-                            .section-title { font-size: 20px; font-weight: bold; margin-bottom: 20px; color: #EF4444; text-transform: uppercase; letter-spacing: 1px; }
-                            .val { font-weight: 600; color: #000; }
+                            @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700&family=Inter:wght@400;500;700&display=swap');
+                            body { font-family: 'Inter', sans-serif; padding: 40px; color: #1e293b; background-color: #f8fafc; }
+                            .header { text-align: center; padding-bottom: 25px; border-bottom: 3px solid #0f172a; margin-bottom: 35px; }
+                            h1 { font-family: 'Playfair Display', serif; color: #0f172a; font-size: 42px; margin: 0 0 10px 0; letter-spacing: -1px; }
+                            .subtitle { color: #64748b; font-size: 14px; text-transform: uppercase; letter-spacing: 2px; font-weight: 700; margin: 0;}
+                            .grid-container { display: flex; flex-wrap: wrap; gap: 30px; margin-bottom: 30px; }
+                            .grid-container > .card { flex: 1; min-width: 300px; margin-bottom: 0px; }
+                            .card { background: #ffffff; padding: 28px; border-radius: 16px; margin-bottom: 30px; box-shadow: 0 10px 30px -5px rgba(0,0,0,0.08); border: 1px solid #e2e8f0; }
+                            .card-highlight { background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); color: #ffffff; border: none; }
+                            .card-highlight .section-title { color: #38bdf8; border-bottom-color: rgba(255,255,255,0.2); }
+                            .card-highlight .row { border-bottom-color: rgba(255,255,255,0.1); }
+                            .card-highlight .val { color: #ffffff; }
+                            .row { display: flex; justify-content: space-between; margin-bottom: 14px; font-size: 15px; border-bottom: 1px solid #f1f5f9; padding-bottom: 10px; }
+                            .row:last-child { border-bottom: none; margin-bottom: 0; padding-bottom: 0; }
+                            .section-title { font-size: 18px; font-weight: 800; margin-bottom: 22px; color: #0f172a; text-transform: uppercase; letter-spacing: 1.5px; border-bottom: 2px solid #e2e8f0; padding-bottom: 8px; }
+                            .val { font-weight: 700; color: #334155; text-align: right; max-width: 65%; }
+                            .badge { padding: 4px 12px; border-radius: 20px; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 1px; }
+                            .badge.active { background: #10b981; color: #ffffff; }
+                            .badge.completed { background: #64748b; color: #ffffff; }
+                            .badge.planned { background: #3b82f6; color: #ffffff; }
+                            .incident-card { background: #fff1f2; border-left: 4px solid #e11d48; margin-bottom: 15px; padding: 18px; border-radius: 8px; }
+                            .incident-card:last-child { margin-bottom: 0; }
+                            .incident-title { font-weight: 800; color: #9f1239; font-size: 16px; margin-bottom: 10px; }
+                            .footer { text-align: center; margin-top: 50px; font-size: 12px; color: #94a3b8; border-top: 1px solid #e2e8f0; padding-top: 25px; font-weight: 500; line-height: 1.8;}
+                            .brand { display: inline-block; background: #0f172a; color: #fff; padding: 5px 14px; border-radius: 20px; font-weight: 800; letter-spacing: 1px; font-size: 13px; margin: 10px 0;}
                         </style>
                     </head>
                     <body>
-                        <h1>TripGuard Travel Itinerary</h1>
-                        <p class="subtitle">Generated on ${new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" })}</p>
+                        <div class="header">
+                            <h1>TripGuard Itinerary</h1>
+                            <p class="subtitle">Secure Travel Document • ${new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}</p>
+                        </div>
                         
-                        <div class="card">
-                            <div class="section-title">Trip Information</div>
-                            <div class="row"><b>Title:</b> <span class="val">${trip.title}</span></div>
-                            <div class="row"><b>Origin:</b> <span class="val">${trip.origin || "Unknown"}</span></div>
-                            <div class="row"><b>Destination:</b> <span class="val">${trip.destination}</span></div>
-                            <div class="row"><b>Status:</b> <span class="val" style="color: ${trip.status === 'active' ? '#2eaa65' : '#888'}">${trip.status.toUpperCase()}</span></div>
-                            <div class="row"><b>Allocated Budget:</b> <span class="val">₹${trip.budget || 0}</span></div>
-                            <div class="row"><b>Joined Friends:</b> <span class="val">${trip.members?.length || 0} Member(s)</span></div>
-                            <div class="row"><b>Start Date:</b> <span class="val">${formatDate(trip.startDate) || "TBD"}</span></div>
-                            <div class="row"><b>End Date:</b> <span class="val">${formatDate(trip.endDate) || "TBD"}</span></div>
+                        <div class="grid-container">
+                            <div class="card card-highlight">
+                                <div class="section-title">Trip Overview</div>
+                                <div class="row"><b style="color: #94a3b8">Title:</b> <span class="val">${trip.title}</span></div>
+                                <div class="row"><b style="color: #94a3b8">Origin:</b> <span class="val">${trip.origin || "Not specified"}</span></div>
+                                <div class="row"><b style="color: #94a3b8">Destination:</b> <span class="val">${trip.destination}</span></div>
+                                <div class="row"><b style="color: #94a3b8">Status:</b> <span class="val"><span class="badge ${trip.status}">${trip.status}</span></span></div>
+                                <div class="row"><b style="color: #94a3b8">Dates:</b> <span class="val">${formatDate(trip.startDate) || "TBD"} - ${formatDate(trip.endDate) || "TBD"}</span></div>
+                            </div>
+
+                            <div class="card">
+                                <div class="section-title">Logistics & Party</div>
+                                <div class="row"><b style="color: #64748b">Allocated Budget:</b> <span class="val" style="color: #059669; font-size: 18px;">₹${trip.budget || 0}</span></div>
+                                <div class="row"><b style="color: #64748b">Members Joined:</b> <span class="val">${trip.members?.length || 0} Traveller(s)</span></div>
+                                <div class="row"><b style="color: #64748b">Secure Trip ID:</b> <span class="val" style="font-family: monospace; font-size: 12px; color: #94a3b8;">${trip._id}</span></div>
+                            </div>
                         </div>
 
                         ${trip.description ? `
                         <div class="card">
-                            <div class="section-title">Description / Travel Notes</div>
-                            <p style="font-size: 16px; line-height: 1.6; color: #444;">${trip.description}</p>
+                            <div class="section-title">Travel Notes & Description</div>
+                            <p style="font-size: 15px; line-height: 1.7; color: #475569; margin: 0;">${trip.description}</p>
                         </div>` : ""}
 
-                        <div class="card">
+                        <div class="card" style="border-left: 4px solid #3b82f6;">
                             <div class="section-title">Linked Emergency Contacts</div>
-                            ${trip.trustedPersons && trip.trustedPersons.length > 0 ?
-                    trip.trustedPersons.map((p) => `<div class="row"><b>${p.name}:</b> <span class="val">${p.phone} ${p.email ? ` | ${p.email}` : ''}</span></div>`).join("")
-                    : "<p style='color: #888;'>No emergency contacts explicitly linked to this trip.</p>"}
+                            ${uniqueContacts.length > 0 ?
+                    uniqueContacts.map((p) => `<div class="row"><b><span style="color: #3b82f6; margin-right:6px;">✦</span> ${p.name}:</b> <span class="val" style="font-family: monospace;">${p.phone} ${p.email ? `<br><span style="color: #94a3b8; font-size: 12px; font-family: 'Inter', sans-serif;">${p.email}</span>` : ''}</span></div>`).join("")
+                    : "<p style='color: #94a3b8; font-style: italic; margin: 0;'>No emergency contacts configured for this user or trip.</p>"}
                         </div>
 
                         ${incidentsHtml}
 
-                        <p style="text-align: center; font-size: 12px; color: #aaa; margin-top: 40px;">Document Generated Securely by TripGuard Application</p>
+                        <div class="footer">
+                            Generated by <br/><span class="brand">TRIPGUARD</span><br/>
+                            <span>Protecting your journeys globally. Validated secure document.</span>
+                        </div>
                     </body>
                 </html>
             `;
@@ -171,6 +208,8 @@ export default function TripDetail() {
             }
         } catch (err) {
             Alert.alert("PDF Error", "Could not generate or share PDF.");
+        } finally {
+            setLoading(false);
         }
     };
 

@@ -2,7 +2,7 @@ const express = require("express");
 const router = express.Router();
 const multer = require("multer");
 const path = require("path");
-const { getProfile, uploadAvatar, sendTripRequest, acceptTripRequest } = require("../controllers/authController");
+const { getProfile, uploadAvatar, sendTripRequest, acceptTripRequest, uploadDocument, deleteDocument } = require("../controllers/authController");
 const protect = require("../middleware/authMiddleware");
 
 const storage = multer.diskStorage({
@@ -19,5 +19,8 @@ router.get("/profile", protect, getProfile);
 router.post("/avatar", protect, upload.single("avatar"), uploadAvatar);
 router.post("/invite", protect, sendTripRequest);
 router.post("/accept", protect, acceptTripRequest);
+
+router.post("/document", protect, upload.single("document"), uploadDocument);
+router.delete("/document/:docId", protect, deleteDocument);
 
 module.exports = router;

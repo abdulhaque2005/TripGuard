@@ -39,6 +39,7 @@ export default function useLocation() {
                     const formatted = [addr.name, addr.street, addr.city, addr.region, addr.country]
                         .filter(Boolean)
                         .join(", ");
+                        
                     setAddress(formatted);
                 } else {
                     throw new Error("No address result");

@@ -73,4 +73,46 @@ const acceptTripRequest = async (req, res) => {
     }
 };
 
-module.exports = { getProfile, uploadAvatar, sendTripRequest, acceptTripRequest };
+const uploadDocument = async (req, res) => {
+    try {
+        if (!req.file) {
+            return res.status(400).json({ message: "No document uploaded" });
+        }
+
+        const user = await User.findOne({ clerkId: req.user.clerkId });
+        if (!user) return res.status(404).json({ message: "User not found" });
+
+        const newDoc = {
+            type: req.body.type || "Other",
+            uri: `/uploads/${req.file.filename}`,
+            name: req.file.originalname,
+            mimeType: req.file.mimetype,
+            date: new Date().toLocaleDateString()
+        };
+
+        user.documents.push(newDoc);
+        await user.save();
+
+        res.json({ message: "Document uploaded successfully", document: newDoc });
+    } catch (error) {
+        console.error(error);
+        res.status(500).json({ message: "Server error" });
+    }
+};
+
+const deleteDocument = async (req, res) => {
+    try {
+        const { docId } = req.params;
+        const user = await User.findOne({ clerkId: req.user.clerkId });
+        if (!user) return res.status(404).json({ message: "User not found" });
+
+        user.documents = user.documents.filter(doc => doc._id.toString() !== docId);
+        await user.save();
+
+        res.json({ message: "Document deleted successfully" });
+    } catch (error) {
+        res.status(500).json({ message: "Server error" });
+    }
+};
+
+module.exports = { getProfile, uploadAvatar, sendTripRequest, acceptTripRequest, uploadDocument, deleteDocument };

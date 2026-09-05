@@ -1,12 +1,6 @@
 import axios from "axios";
-import Constants from "expo-constants";
-let hostIp = "192.168.1.107";
-const debuggerHost = Constants.expoConfig?.hostUri || Constants.manifest?.debuggerHost || Constants.manifest2?.extra?.expoGo?.debuggerHost;
-if (debuggerHost) {
-    hostIp = debuggerHost.split(":")[0];
-}
 
-export const BASE_DOMAIN = `http://${hostIp}:5000`;
+export const BASE_DOMAIN = "https://tripguard-backend-ss6y.onrender.com";
 export const API_BASE_URL = `${BASE_DOMAIN}/api`;
 
 const api = axios.create({
@@ -31,6 +25,7 @@ api.interceptors.request.use(async (config) => {
                 config.headers.Authorization = `Bearer ${token}`;
             }
         } catch (err) {
+            console.error("Token injection failed:", err);
         }
     }
     return config;
@@ -39,18 +34,11 @@ api.interceptors.request.use(async (config) => {
 api.interceptors.response.use(
     (response) => response,
     (error) => {
-        if (error.response) {
-            return Promise.reject(error.response.data);
-        }
-        if (error.request) {
-            return Promise.reject({ message: "Network error. Check your connection." });
-        }
+        if (error.response) return Promise.reject(error.response.data);
+        if (error.request) return Promise.reject({ message: "Network error. Check your connection." });
         return Promise.reject({ message: "Something went wrong." });
     }
 );
-
-
-
 
 export const getRequest = async (url) => (await api.get(url)).data;
 export const postRequest = async (url, data) => (await api.post(url, data)).data;
@@ -63,21 +51,19 @@ export const uploadMedia = async (url, formData) => {
         try { token = await _getToken(); } catch (e) { }
     }
 
-    const headers = {
-        Accept: "application/json"
-    };
-    if (token) headers.Authorization = `Bearer ${token}`;
-
-    const fetchUrl = url.startsWith("http") ? url : `${API_BASE_URL}${url}`;
-    const res = await fetch(fetchUrl, {
+    const res = await fetch(url.startsWith("http") ? url : `${API_BASE_URL}${url}`, {
         method: "POST",
-        headers,
+        headers: {
+            "Accept": "application/json",
+            ...(token ? { "Authorization": `Bearer ${token}` } : {})
+        },
         body: formData,
     });
 
     if (!res.ok) {
         throw new Error(`Upload failed with status ${res.status}`);
     }
+
     return await res.json();
 };
 
