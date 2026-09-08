@@ -36,6 +36,10 @@ export function AuthProvider({ children }) {
 
     const logout = async () => {
         try {
+            if (clerkUser?.id) {
+                const AsyncStorage = require("@react-native-async-storage/async-storage").default;
+                await AsyncStorage.removeItem("hasShownTrustedContact_" + clerkUser.id);
+            }
             await signOut();
         } catch (err) {
             console.log("Logout error:", err);
