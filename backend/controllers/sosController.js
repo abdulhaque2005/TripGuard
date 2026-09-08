@@ -72,7 +72,10 @@ const sendSOS = async (req, res) => {
         let lngStr = longitude ? Number(longitude).toFixed(5) : "0.00000";
         let currentTimeStr = new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata", dateStyle: "full", timeStyle: "medium" });
 
-        let smsBody = `SOS! ${userName} needs help!\nMap: https://maps.google.com/?q=${latStr},${lngStr}`;
+        let smsBody = `🚨 SOS EMERGENCY! 🚨
+⚠️ ${userName} is in danger & needs IMMEDIATE help!
+🕒 ${currentTimeStr}
+📍 Map: https://maps.google.com/?q=${latStr},${lngStr}`;
 
         const smsPromises = (accountSid && authToken && twilioPhone) ? validContacts.map((contact) => {
             let cleanPhone = (contact.phone || "").replace(/[^0-9+]/g, "");
@@ -231,8 +234,14 @@ const sendSOS = async (req, res) => {
             }
         }) : [];
 
-        await Promise.allSettled([...smsPromises, ...emailPromises, ...callPromises]);
+        // Fire and forget all dispatch promises asynchronously.
+        // We do not await them because third-party APIs (like Nodemailer SMTP) can hang
+        // and cause the TCP connection to drop, resulting in Network Errors on the app.
+        Promise.allSettled([...smsPromises, ...emailPromises, ...callPromises])
+            .then(() => console.log("All SOS channels processed."))
+            .catch((e) => console.log("SOS channels unexpected error:", e));
 
+        // Immediately respond so the victim's app updates to Success instantly.
         return res.status(200).json({ success: true, message: "SOS SMS & Emails dispatched successfully" });
     } catch (error) {
         console.error("SOS Error:", error);

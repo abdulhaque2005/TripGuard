@@ -1,10 +1,11 @@
-import { View, Text, Pressable, StyleSheet } from "react-native";
+import { View, Text, Pressable, StyleSheet, Image } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "../context/ThemeContext";
 import { router } from "expo-router";
 import StatusBadge from "./StatusBadge";
+import { BASE_DOMAIN } from "../services/api";
 
-export default function TripCard({ trip }) {
+export default function TripCard({ trip, onInvite }) {
     const { colors } = useTheme();
 
     const formatDate = (dateStr) => {
@@ -31,9 +32,19 @@ export default function TripCard({ trip }) {
             ]}
         >
             <View style={styles.header}>
-                <Text style={[styles.title, { color: colors.text }]} numberOfLines={1}>
-                    {trip.title}
-                </Text>
+                <View style={{ flex: 1, marginRight: 12 }}>
+                    <Text style={[styles.title, { color: colors.text, marginRight: 0 }]} numberOfLines={1}>
+                        {trip.title}
+                    </Text>
+                    {trip.inviteCode && (
+                        <View style={{ flexDirection: "row", alignItems: "center", marginTop: 6 }}>
+                            <Ionicons name="key" size={12} color={colors.primary} style={{ marginRight: 4 }} />
+                            <Text selectable style={{ fontSize: 11, color: colors.primary, fontWeight: "800", letterSpacing: 1 }}>
+                                INVITE: {trip.inviteCode}
+                            </Text>
+                        </View>
+                    )}
+                </View>
                 <StatusBadge status={trip.status} />
             </View>
 
@@ -63,6 +74,28 @@ export default function TripCard({ trip }) {
                 </View>
             </View>
 
+            {trip.memberDetails && trip.memberDetails.length > 0 && (
+                <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 16, paddingHorizontal: 4 }}>
+                    {trip.memberDetails.map((member, index) => (
+                        <View key={member._id} style={{
+                            width: 28, height: 28, borderRadius: 14, backgroundColor: colors.primary,
+                            justifyContent: "center", alignItems: "center",
+                            marginLeft: index > 0 ? -8 : 0, borderWidth: 2, borderColor: colors.card,
+                            overflow: "hidden"
+                        }}>
+                            {member.avatar ? (
+                                <Image source={{ uri: member.avatar.startsWith("http") ? member.avatar : `${BASE_DOMAIN}${member.avatar}` }} style={{ width: "100%", height: "100%", resizeMode: "cover" }} />
+                            ) : (
+                                <Text style={{ color: "#FFF", fontSize: 11, fontWeight: "700" }}>{member.name ? member.name.charAt(0).toUpperCase() : "U"}</Text>
+                            )}
+                        </View>
+                    ))}
+                    <Text style={{ fontSize: 12, color: colors.textSecondary, marginLeft: 8, fontWeight: "600" }}>
+                        {trip.memberDetails.length} Member{trip.memberDetails.length > 1 ? "s" : ""}
+                    </Text>
+                </View>
+            )}
+
             <View style={[styles.footer, { borderTopColor: colors.border }]}>
                 <View style={styles.footerItem}>
                     <Ionicons name="calendar-outline" size={14} color={colors.textMuted} />
@@ -78,6 +111,13 @@ export default function TripCard({ trip }) {
                             ₹{trip.budget}
                         </Text>
                     </View>
+                )}
+
+                {onInvite && (
+                    <Pressable onPress={(e) => { e.stopPropagation(); onInvite(trip); }} style={{ flexDirection: "row", alignItems: "center", backgroundColor: colors.primary + "15", paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8 }}>
+                        <Ionicons name="person-add" size={14} color={colors.primary} />
+                        <Text style={{ fontSize: 12, fontWeight: "700", color: colors.primary, marginLeft: 4 }}>Invite</Text>
+                    </Pressable>
                 )}
             </View>
         </Pressable>

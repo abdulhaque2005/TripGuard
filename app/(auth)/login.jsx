@@ -45,6 +45,10 @@ export default function Login() {
     const [errorMsg, setErrorMsg] = useState("");
     const [fieldErrors, setFieldErrors] = useState({});
 
+    // OTP State for login verification
+    const [pendingVerification, setPendingVerification] = useState(false);
+    const [code, setCode] = useState("");
+
     useEffect(() => {
         if (isSignedIn) {
             router.replace("/(tabs)");
@@ -70,7 +74,7 @@ export default function Login() {
             return;
         }
 
-        if (!isLoaded) {
+        if (!signIn) {
             setErrorMsg("Authentication service is connecting... Please wait a few seconds.");
             return;
         }
@@ -85,14 +89,50 @@ export default function Login() {
             if (result.status === "complete") {
                 await setActive({ session: result.createdSessionId });
                 router.replace("/(tabs)");
+            } else if (result.status === "needs_first_factor" || result.status === "needs_email_verification") {
+                // If login requires email-code verification (MFA or unverified)
+                const firstFactor = result.supportedFirstFactors?.find(f => f.strategy === "email_code");
+                if (firstFactor) {
+                    await signIn.prepareFirstFactor({
+                        strategy: "email_code",
+                        emailAddressId: firstFactor.emailAddressId
+                    });
+                    setPendingVerification(true);
+                } else {
+                    setErrorMsg("Account Unverified: Please go to 'Create Account' and register again to receive your OTP.");
+                }
             } else {
                 console.log("Sign-in requires additional steps:", result.status);
-                setErrorMsg("Additional verification required. Please check your email.");
+                setErrorMsg(`Account Unverified (${result.status}): Please go to 'Create Account' to complete verification.`);
             }
         } catch (err) {
             console.error("Login Error:", err);
             const errorMessage = err.errors?.[0]?.longMessage || err.errors?.[0]?.message || err.message || "Invalid credentials";
             setErrorMsg(errorMessage);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const handleVerifyOTP = async () => {
+        if (!signIn) return;
+
+        setLoading(true);
+        try {
+            const result = await signIn.attemptFirstFactor({
+                strategy: "email_code",
+                code,
+            });
+
+            if (result.status === "complete") {
+                await setActive({ session: result.createdSessionId });
+                router.replace("/(tabs)");
+            } else {
+                Alert.alert("Verification Incomplete", "Please try again.");
+            }
+        } catch (err) {
+            const errorMessage = err.errors?.[0]?.longMessage || err.errors?.[0]?.message || "Invalid verification code";
+            Alert.alert("Verification Failed", errorMessage);
         } finally {
             setLoading(false);
         }
@@ -117,6 +157,45 @@ export default function Login() {
             Alert.alert("Google Sign In Failed", "Make sure you have enabled Google SSO in Clerk Dashboard.");
         }
     }, [startSSOFlow]);
+
+    if (pendingVerification) {
+        return (
+            <KeyboardAvoidingView
+                style={{ flex: 1, backgroundColor: colors.bg }}
+                behavior={Platform.OS === "ios" ? "padding" : "height"}
+            >
+                <View style={[styles.verifyContainer, { backgroundColor: colors.bg }]}>
+                    <View style={[styles.verifyIcon, { backgroundColor: colors.primary + "15" }]}>
+                        <Ionicons name="mail-open-outline" size={48} color={colors.primary} />
+                    </View>
+                    <Text style={[styles.verifyTitle, { color: colors.text }]}>Login Verification</Text>
+                    <Text style={[styles.verifySubtitle, { color: colors.textSecondary }]}>
+                        We've sent a secure login OTP code to{"\n"}
+                        <Text style={{ color: colors.primary, fontWeight: "600" }}>{email}</Text>
+                    </Text>
+
+                    <View style={[styles.codeInputWrapper, { backgroundColor: colors.inputBg, borderColor: colors.border }]}>
+                        <TextInput
+                            value={code}
+                            onChangeText={setCode}
+                            placeholder="Enter 6-digit code"
+                            placeholderTextColor={colors.textMuted}
+                            keyboardType="number-pad"
+                            maxLength={6}
+                            style={[styles.codeInput, { color: colors.text }]}
+                        />
+                    </View>
+
+                    <PrimaryButton title="Verify & Login" onPress={handleVerifyOTP} loading={loading} style={{ marginTop: 16 }} />
+
+                    <Pressable onPress={() => setPendingVerification(false)} style={styles.backLink}>
+                        <Ionicons name="arrow-back" size={16} color={colors.textSecondary} />
+                        <Text style={[styles.backLinkText, { color: colors.textSecondary }]}>Back to login</Text>
+                    </Pressable>
+                </View>
+            </KeyboardAvoidingView>
+        );
+    }
 
     return (
         <KeyboardAvoidingView
@@ -311,5 +390,52 @@ const styles = StyleSheet.create({
     footerLink: {
         fontSize: 14,
         fontWeight: "600",
+    },
+    verifyContainer: {
+        flex: 1,
+        justifyContent: "center",
+        alignItems: "center",
+        padding: 30,
+    },
+    verifyIcon: {
+        width: 90,
+        height: 90,
+        borderRadius: 45,
+        alignItems: "center",
+        justifyContent: "center",
+        marginBottom: 24,
+    },
+    verifyTitle: {
+        fontSize: 26,
+        fontWeight: "800",
+        marginBottom: 8,
+    },
+    verifySubtitle: {
+        fontSize: 14,
+        textAlign: "center",
+        lineHeight: 22,
+        marginBottom: 24,
+    },
+    codeInputWrapper: {
+        width: "100%",
+        borderRadius: 14,
+        borderWidth: 1,
+        paddingHorizontal: 16,
+        paddingVertical: 14,
+    },
+    codeInput: {
+        fontSize: 22,
+        fontWeight: "700",
+        textAlign: "center",
+        letterSpacing: 8,
+    },
+    backLink: {
+        flexDirection: "row",
+        alignItems: "center",
+        marginTop: 24,
+    },
+    backLinkText: {
+        fontSize: 14,
+        marginLeft: 6,
     },
 });

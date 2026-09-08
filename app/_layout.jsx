@@ -10,6 +10,8 @@ import { PlayfairDisplay_700Bold } from "@expo-google-fonts/playfair-display";
 import * as SplashScreen from "expo-splash-screen";
 import { useEffect } from "react";
 import { useRouter, useSegments } from "expo-router";
+import { View, ActivityIndicator } from "react-native";
+import { wakeUpBackend } from "../services/api";
 
 const publishableKey = process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY ?? "";
 
@@ -38,6 +40,15 @@ function RouteGuard() {
             router.replace("/(tabs)");
         }
     }, [isSignedIn, isLoaded, segments]);
+
+    // Show loading spinner while Clerk initializes — prevents bypass of login
+    if (!isLoaded) {
+        return (
+            <View style={{ flex: 1, backgroundColor: colors.bg, alignItems: "center", justifyContent: "center" }}>
+                <ActivityIndicator size="large" color={colors.primary} />
+            </View>
+        );
+    }
 
     return (
         <>
@@ -71,6 +82,11 @@ export default function RootLayout() {
             SplashScreen.hideAsync();
         }
     }, [fontsLoaded, fontError]);
+
+    // Wake up Render backend on app start (free tier sleeps)
+    useEffect(() => {
+        wakeUpBackend();
+    }, []);
 
     if (!fontsLoaded && !fontError) {
         return null;

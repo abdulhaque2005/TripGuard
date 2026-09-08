@@ -1,9 +1,17 @@
 const Trip = require("../models/Trip");
+const User = require("../models/User");
 
 const getTrips = async (req, res) => {
     try {
-        const trips = await Trip.find({ $or: [{ userId: req.user._id }, { members: req.user._id }] }).sort({ createdAt: -1 });
-        res.json(trips);
+        const trips = await Trip.find({ $or: [{ userId: req.user._id }, { members: req.user._id }] }).lean().sort({ createdAt: -1 });
+
+        // Attach member profile data to each trip
+        const populatedTrips = await Promise.all(trips.map(async (trip) => {
+            const memberDetails = await User.find({ clerkId: { $in: [trip.userId, ...(trip.members || [])] } }, 'name avatar clerkId');
+            return { ...trip, memberDetails };
+        }));
+
+        res.json(populatedTrips);
     } catch (error) {
         res.status(500).json({ message: "Could not fetch trips" });
     }
@@ -98,7 +106,7 @@ const joinTrip = async (req, res) => {
         const trip = await Trip.findOne({ inviteCode: inviteCode.toUpperCase().trim() });
         if (!trip) return res.status(404).json({ message: "Invalid invite code. Trip not found." });
 
-        if (trip.userId === req.user._id || trip.members.includes(req.user._id)) {
+        if (trip.userId.toString() === req.user._id.toString() || trip.members.some(memberId => memberId.toString() === req.user._id.toString())) {
             return res.status(400).json({ message: "You are already a member of this trip." });
         }
 
@@ -114,7 +122,8 @@ const { GoogleGenerativeAI } = require("@google/generative-ai");
 
 const generateAIBudget = async (req, res) => {
     try {
-        const { origin, destination, details } = req.body;
+        const { origin, destination, details, days } = req.body;
+        const tripDays = days || 1;
 
         if (!destination) {
             return res.status(400).json({ message: "Destination is required." });
@@ -132,13 +141,17 @@ const generateAIBudget = async (req, res) => {
         });
 
         const prompt = `
-            Act as a budget travel expert. Calculate the absolute bare minimum cost for a backpacker trip from ${origin || 'current location'} to ${destination}.
-            Consider cheap buses, sleeper trains, and hostels. Trip details: ${details || 'budget travel'}.
+            Act as a budget travel expert. Calculate the absolute bare minimum, real-world cost for a ${tripDays}-day backpacker trip from ${origin || 'current location'} to ${destination}.
+            Important Context:
+            - Keep in mind it's a ${tripDays}-day trip. Calculate daily food and accommodation costs and multiply by exactly ${tripDays}.
+            - Allow budget for extremely cheap buses or sleeper trains.
+            - User travel details/notes: ${details || 'budget travel'}.
 
             Return exactly a JSON object with these keys:
-            - "estimatedBudget": A number representing the total cost in INR.
+            - "estimatedBudget": A number representing the total calculated rounded cost in INR.
             - "currency": "INR"
-            - "breakdown": A beautifully formatted string using "\\n" for line breaks that shows the clear math (e.g. Transport: ₹X \\n Hostels: ₹Y \\n Food: ₹Z).
+            - "breakdown": A beautifully formatted description string that MUST include the word "APPROXIMATE ESTIMATE" at the top. Use "\\n" for line breaks to show the math clearly. Example:
+            APPROXIMATE ESTIMATE:\\nTransport (Bus/Train): ₹X \\nHostels (${tripDays} days): ₹Y \\nFood & Misc (${tripDays} days): ₹Z \\nTotal: ₹XYZ
         `;
 
         const result = await model.generateContent(prompt);
@@ -148,11 +161,12 @@ const generateAIBudget = async (req, res) => {
 
     } catch (error) {
         console.error("AI Budget Error:", error.message);
-        const lowestPossible = 3000;
+        const days = req.body.days || 1;
+        const lowestPossible = 1500 + (days * 1200); // base transport + daily average
         return res.json({
             estimatedBudget: lowestPossible,
             currency: "INR",
-            breakdown: `Minimum ₹${lowestPossible} for a very cheap backpacker trip to ${req.body.destination}. \nIncludes sleeper train and cheap stay.`
+            breakdown: `🤖 APPROXIMATE ESTIMATE:\nMinimum ₹${lowestPossible} for a ${days}-day budget backpacker trip to ${req.body.destination}. \nIncludes sleeper train and cheap daily stays.`
         });
     }
 };

@@ -31,6 +31,7 @@ export default function ContactsScreen() {
     const [processingId, setProcessingId] = useState(null);
     const [customModal, setCustomModal] = useState(false);
     const [customContact, setCustomContact] = useState({ name: "", phone: "", email: "" });
+    const [editId, setEditId] = useState(null);
     const [saving, setSaving] = useState(false);
 
     useEffect(() => {
@@ -47,17 +48,30 @@ export default function ContactsScreen() {
 
         try {
             setSaving(true);
-            const newContact = await postRequest("/contacts", {
-                name: customContact.name,
-                phone: customContact.phone,
-                email: customContact.email || ""
-            });
-            setEmergencyContacts(prev => [...prev, newContact]);
+
+            if (editId) {
+                const updatedContact = await putRequest(`/contacts/${editId}`, {
+                    name: customContact.name,
+                    phone: customContact.phone,
+                    email: customContact.email || ""
+                });
+                setEmergencyContacts(prev => prev.map(c => c._id === editId ? updatedContact : c));
+                Alert.alert("Success", "Emergency contact updated. Welcome email dispatched if changed.");
+            } else {
+                const newContact = await postRequest("/contacts", {
+                    name: customContact.name,
+                    phone: customContact.phone,
+                    email: customContact.email || ""
+                });
+                setEmergencyContacts(prev => [...prev, newContact]);
+                Alert.alert("Success", "Custom emergency contact saved.");
+            }
+
             setCustomModal(false);
+            setEditId(null);
             setCustomContact({ name: "", phone: "", email: "" });
-            Alert.alert("Success", "Custom emergency contact saved.");
         } catch (err) {
-            Alert.alert("Error", err.message || "Could not add custom contact.");
+            Alert.alert("Error", err.message || "Could not save contact.");
         } finally {
             setSaving(false);
         }
@@ -189,9 +203,25 @@ export default function ContactsScreen() {
                                         ) : null}
                                     </View>
 
-                                    <Pressable onPress={() => handleCall(item.phone)} style={styles.callBtn}>
-                                        <Ionicons name="call" size={20} color={colors.success} />
-                                    </Pressable>
+                                    {isEmergency ? (
+                                        <Pressable
+                                            onPress={() => {
+                                                const ec = emergencyContacts.find(c => c.phone === item.phone || c._id === item.id);
+                                                if (ec) {
+                                                    setEditId(ec._id);
+                                                    setCustomContact({ name: ec.name, phone: ec.phone, email: ec.email || "" });
+                                                    setCustomModal(true);
+                                                }
+                                            }}
+                                            style={styles.callBtn}
+                                        >
+                                            <Ionicons name="pencil" size={18} color={colors.primary} />
+                                        </Pressable>
+                                    ) : (
+                                        <Pressable onPress={() => handleCall(item.phone)} style={styles.callBtn}>
+                                            <Ionicons name="call" size={20} color={colors.success} />
+                                        </Pressable>
+                                    )}
 
                                     <Pressable
                                         onPress={() => handleToggleEmergency(item)}
@@ -215,7 +245,11 @@ export default function ContactsScreen() {
                 )}
             </View>
             <Pressable
-                onPress={() => setCustomModal(true)}
+                onPress={() => {
+                    setEditId(null);
+                    setCustomContact({ name: "", phone: "", email: "" });
+                    setCustomModal(true);
+                }}
                 style={({ pressed }) => [
                     styles.fab,
                     pressed && { transform: [{ scale: 0.95 }] }
@@ -239,8 +273,8 @@ export default function ContactsScreen() {
                     <View style={[styles.modalContent, { backgroundColor: colors.bg }]}>
                         <ScrollView showsVerticalScrollIndicator={false}>
                             <View style={styles.modalHeader}>
-                                <Text style={[styles.modalTitle, { color: colors.text }]}>Add Custom Contact</Text>
-                                <Pressable onPress={() => setCustomModal(false)}>
+                                <Text style={[styles.modalTitle, { color: colors.text }]}>{editId ? "Edit Trusted Contact" : "Add Custom Contact"}</Text>
+                                <Pressable onPress={() => { setCustomModal(false); setEditId(null); setCustomContact({ name: "", phone: "", email: "" }); }}>
                                     <Ionicons name="close" size={24} color={colors.textSecondary} />
                                 </Pressable>
                             </View>

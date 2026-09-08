@@ -21,6 +21,14 @@ export default function Profile() {
     const [avatarUri, setAvatarUri] = useState(null);
     const [profileData, setProfileData] = useState(null);
     const [accepting, setAccepting] = useState(false);
+    const [expandedFaq, setExpandedFaq] = useState(null);
+
+    const faqData = [
+        { q: "How does the SOS Emergency Dispatch literally work?", a: "When you press the SOS button, we instantly dispatch high-velocity Twilio SMS, automated Voice Calls, and Priority Emails in parallel to your Trusted Contacts. It sends your exact 📍 Live GPS position without failure." },
+        { q: "Are my documents secure in the Vault?", a: "Yes, 100%. All uploaded files like passports or secure tickets are processed strictly inside our AWS S3 encrypted endpoints and tied permanently to your Clerk authenticated session." },
+        { q: "How does AI Budgeting calculate money?", a: "Our AI model dynamically evaluates your group size, calculates temporal cost variations for your specific travel dates, and applies LLM-based logic to predict accurate trip costs." },
+        { q: "How do I securely invite my friends to a trip?", a: "Just share your Unique Invite Code (found at the top of your profile) or a specific Trip ID. Only logged-in, authenticated members can legally attach to your roster." },
+    ];
 
     useFocusEffect(
         useCallback(() => {
@@ -183,7 +191,12 @@ export default function Profile() {
                 <View style={[styles.profileCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
                     <Pressable onPress={handlePickImage} style={[styles.avatar, { backgroundColor: colors.primary + "20" }]}>
                         {avatarUri || user?.avatar ? (
-                            <Image source={{ uri: avatarUri || user?.avatar }} style={styles.avatarImg} />
+                            <Image
+                                source={{
+                                    uri: avatarUri || (user?.avatar?.startsWith("http") ? user.avatar : `${BASE_DOMAIN}${user.avatar}`)
+                                }}
+                                style={styles.avatarImg}
+                            />
                         ) : (
                             <Text style={[styles.avatarText, { color: colors.primary }]}>
                                 {user?.name?.charAt(0)?.toUpperCase() || "T"}
@@ -280,6 +293,49 @@ export default function Profile() {
                     ))}
                 </View>
 
+                {/* About & FAQ Section */}
+                <View style={[styles.infoCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                    <View style={styles.infoHeader}>
+                        <Ionicons name="information-circle" size={24} color={colors.primary} />
+                        <Text style={[styles.infoTitle, { color: colors.text }]}>About TripGuard</Text>
+                    </View>
+                    <Text style={[styles.infoDesc, { color: colors.textSecondary }]}>
+                        TripGuard is your premium personal travel companion, designed to keep your journeys seamlessly secure. Our infrastructure offers free global mapping, high-end routing, and instant SOS dispatch systems to your trusted contacts.
+                    </Text>
+                </View>
+
+                <View style={[styles.infoCard, { backgroundColor: colors.card, borderColor: colors.border, marginBottom: 24 }]}>
+                    <View style={styles.infoHeader}>
+                        <Ionicons name="chatbubbles" size={24} color={colors.accent} />
+                        <Text style={[styles.infoTitle, { color: colors.text }]}>TripGuard FAQs</Text>
+                    </View>
+
+                    {faqData.map((faq, index) => (
+                        <Pressable
+                            key={index}
+                            style={[
+                                styles.faqBlock,
+                                index === faqData.length - 1 && { borderBottomWidth: 0, paddingBottom: 0, marginBottom: 0 }
+                            ]}
+                            onPress={() => setExpandedFaq(expandedFaq === index ? null : index)}
+                        >
+                            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: expandedFaq === index ? 8 : 0 }}>
+                                <Text style={[styles.faqQ, { color: colors.text, flex: 1, paddingRight: 10, marginBottom: 0 }]}>{faq.q}</Text>
+                                <Ionicons
+                                    name={expandedFaq === index ? "chevron-up" : "chevron-down"}
+                                    size={18}
+                                    color={colors.primary}
+                                />
+                            </View>
+                            {expandedFaq === index && (
+                                <Text style={[styles.faqA, { color: colors.textSecondary, marginTop: 6 }]}>
+                                    {faq.a}
+                                </Text>
+                            )}
+                        </Pressable>
+                    ))}
+                </View>
+
                 <Pressable
                     onPress={() => setLogoutModal(true)}
                     style={[styles.logoutBtn, { backgroundColor: colors.danger + "10", borderColor: colors.danger + "30" }]}
@@ -367,4 +423,26 @@ const styles = StyleSheet.create({
     },
     logoutText: { fontSize: 16, fontWeight: "700", marginLeft: 8 },
     footer: { textAlign: "center", fontSize: 12, marginTop: 24, lineHeight: 18 },
+    infoCard: {
+        borderRadius: 16, borderWidth: 1, padding: 20, marginBottom: 16,
+    },
+    infoHeader: {
+        flexDirection: "row", alignItems: "center", marginBottom: 12,
+    },
+    infoTitle: {
+        fontSize: 18, fontWeight: "800", marginLeft: 8,
+    },
+    infoDesc: {
+        fontSize: 14, lineHeight: 22, fontWeight: "500",
+    },
+    faqBlock: {
+        borderBottomWidth: 1, borderBottomColor: "rgba(150,150,150,0.1)",
+        paddingBottom: 16, marginBottom: 16,
+    },
+    faqQ: {
+        fontSize: 15, fontWeight: "700", marginBottom: 6,
+    },
+    faqA: {
+        fontSize: 14, lineHeight: 22, fontWeight: "400",
+    },
 });

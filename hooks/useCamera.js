@@ -38,7 +38,10 @@ export default function useCamera() {
         if (!cameraRef.current) return null;
         setRecording(true);
         try {
-            const result = await cameraRef.current.recordAsync();
+            // Limited to 10 seconds to keep video MB size extremely small and uploads instant during SOS.
+            const result = await cameraRef.current.recordAsync({
+                maxDuration: 10
+            });
             setVideo(result.uri);
             return result.uri;
         } catch (error) {

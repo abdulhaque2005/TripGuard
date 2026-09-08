@@ -38,16 +38,26 @@ export default function Trips() {
     });
     const [editId, setEditId] = useState(null);
     const [contacts, setContacts] = useState([]);
+    const [pendingRequests, setPendingRequests] = useState([]);
+    const [accepting, setAccepting] = useState(false);
+
+    // Invite Friend Modal state
+    const [inviteFriendModal, setInviteFriendModal] = useState(false);
+    const [inviteTargetCode, setInviteTargetCode] = useState("");
+    const [inviteTripSelected, setInviteTripSelected] = useState(null);
+    const [sendingInvite, setSendingInvite] = useState(false);
 
     const fetchData = async () => {
         try {
             setError(null);
-            const [tripsData, contactsData] = await Promise.all([
+            const [tripsData, contactsData, profileData] = await Promise.all([
                 getRequest("/trips"),
-                getRequest("/contacts")
+                getRequest("/contacts"),
+                getRequest("/auth/profile")
             ]);
             setTrips(tripsData);
             setContacts(contactsData);
+            if (profileData && profileData.tripRequests) setPendingRequests(profileData.tripRequests);
         } catch (err) {
             setError(err.message || "Could not load data");
         } finally {
@@ -106,6 +116,11 @@ export default function Trips() {
             return;
         }
 
+        if (form.origin && form.destination && form.origin.trim().toLowerCase() === form.destination.trim().toLowerCase()) {
+            Alert.alert("Invalid Route", "Origin and Destination cannot be the same place!");
+            return;
+        }
+
         if (form.budget && isNaN(Number(form.budget))) {
             Alert.alert("Invalid Budget", "Budget must be a valid numeric value.");
             return;
@@ -130,24 +145,40 @@ export default function Trips() {
     };
 
     const handleAIBudget = async () => {
-        if (!form.destination.trim()) {
-            Alert.alert("Missing Info", "Please enter a destination to generate an AI budget.");
+        if (!form.destination.trim() || !form.origin.trim()) {
+            Alert.alert("Missing Info", "Please enter both Origin and Destination for a proper route calculation.");
             return;
         }
+        if (!form.startDate || !form.endDate) {
+            Alert.alert("Dates Required", "Please select both Start Date and End Date so we can exactly calculate day-wise costs (Food, Stays, Activities).");
+            return;
+        }
+
+        if (form.origin.trim().toLowerCase() === form.destination.trim().toLowerCase()) {
+            Alert.alert("Invalid Route", "Origin and Destination cannot be the same place!");
+            return;
+        }
+
+        const start = new Date(form.startDate);
+        const end = new Date(form.endDate);
+        let diffDays = Math.ceil(Math.abs(end - start) / (1000 * 60 * 60 * 24)) + 1;
+        if (diffDays < 1) diffDays = 1;
+
         setGeneratingBudget(true);
         try {
             const data = await postRequest("/trips/ai-budget", {
                 origin: form.origin,
                 destination: form.destination,
-                details: form.description
+                details: form.description,
+                days: diffDays
             });
             if (data && data.estimatedBudget) {
                 setForm(prev => ({
                     ...prev,
                     budget: data.estimatedBudget.toString(),
                     description: prev.description
-                        ? `${prev.description}\n\n🤖 AI Budget Breakdown:\n${data.breakdown}`
-                        : `🤖 AI Budget Breakdown:\n${data.breakdown}`
+                        ? `${prev.description}\n\n🤖 AI Approximate Estimate (${diffDays} Day Trip):\n${data.breakdown}`
+                        : `🤖 AI Approximate Estimate (${diffDays} Day Trip):\n${data.breakdown}`
                 }));
             }
         } catch (err) {
@@ -199,6 +230,40 @@ export default function Trips() {
         }
     };
 
+    const handleAcceptRequest = async (tripId) => {
+        setAccepting(true);
+        try {
+            await postRequest("/auth/accept", { tripId });
+            Alert.alert("Success", "You have joined the trip!");
+            fetchData();
+        } catch (e) {
+            Alert.alert("Error", e.message || "Could not accept");
+        } finally {
+            setAccepting(false);
+        }
+    };
+
+    const handleSendInvite = async () => {
+        if (!inviteTargetCode.trim()) return Alert.alert("Error", "Enter friend's UNIQUE CODE");
+        if (!inviteTripSelected) return;
+        setSendingInvite(true);
+        try {
+            await postRequest("/auth/invite", {
+                targetUniqueCode: inviteTargetCode,
+                tripId: inviteTripSelected._id,
+                tripTitle: inviteTripSelected.title
+            });
+            Alert.alert("Sent!", "Invitation sent to your friend!");
+            setInviteFriendModal(false);
+            setInviteTargetCode("");
+            setInviteTripSelected(null);
+        } catch (e) {
+            Alert.alert("Error", e.message || "Could not send invite");
+        } finally {
+            setSendingInvite(false);
+        }
+    };
+
     const filtered = trips
         .filter((t) => filter === "all" || t.status === filter)
         .filter((t) => t.title.toLowerCase().includes(search.toLowerCase()) || t.destination.toLowerCase().includes(search.toLowerCase()));
@@ -221,6 +286,28 @@ export default function Trips() {
             </View>
 
             <View style={styles.content}>
+
+                {pendingRequests.length > 0 && (
+                    <View style={[styles.themeCard, { backgroundColor: colors.primary + "10", borderColor: colors.primary + "30", padding: 12, borderRadius: 12, marginBottom: 12, borderWidth: 1 }]}>
+                        <Text style={{ fontSize: 13, fontWeight: "800", color: colors.primary, marginBottom: 8 }}>📬 Pending Trip Invites</Text>
+                        {pendingRequests.map((req, i) => (
+                            <View key={i} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: colors.card, padding: 12, borderRadius: 10, marginBottom: 6, borderWidth: 1, borderColor: colors.border }}>
+                                <View style={{ flex: 1 }}>
+                                    <Text style={{ fontSize: 14, fontWeight: "700", color: colors.text }}>{req.tripTitle}</Text>
+                                    <Text style={{ fontSize: 11, color: colors.textSecondary, marginTop: 2 }}>From: {req.inviterName}</Text>
+                                </View>
+                                <Pressable
+                                    onPress={() => handleAcceptRequest(req.tripId)}
+                                    style={{ backgroundColor: colors.primary, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 6 }}
+                                    disabled={accepting}
+                                >
+                                    <Text style={{ color: "#FFF", fontWeight: "700", fontSize: 12 }}>{accepting ? "..." : "Accept"}</Text>
+                                </Pressable>
+                            </View>
+                        ))}
+                    </View>
+                )}
+
                 <SearchBar value={search} onChangeText={setSearch} placeholder="Search trips..." />
 
                 <View style={styles.filterRow}>
@@ -248,7 +335,7 @@ export default function Trips() {
                     keyExtractor={(item) => item._id}
                     renderItem={({ item }) => (
                         <Pressable onLongPress={() => setDeleteId(item._id)} onPress={() => handleEdit(item)}>
-                            <TripCard trip={item} />
+                            <TripCard trip={item} onInvite={(t) => { setInviteTripSelected(t); setInviteFriendModal(true); }} />
                         </Pressable>
                     )}
                     showsVerticalScrollIndicator={false}
@@ -451,10 +538,28 @@ export default function Trips() {
                             </Pressable>
                         </View>
                         <Text style={{ color: colors.textSecondary, fontSize: 14, marginBottom: 20, lineHeight: 22 }}>
-                            Ask your friend for the 6-digit Invite Code found on their trip details page and enter it below to hop aboard!
+                            Ask your friend for the Trip Invite Code found on their trip card and enter it below to hop aboard!
                         </Text>
                         <Input icon="key-outline" label="Invite Code" value={inviteCode} onChangeText={setInviteCode} placeholder="e.g. A1B2C3" />
                         <PrimaryButton title="Join Trip" onPress={handleJoinTrip} loading={joining} />
+                    </View>
+                </View>
+            </Modal>
+
+            <Modal visible={inviteFriendModal} animationType="fade" transparent>
+                <View style={[styles.modalOverlay, { backgroundColor: colors.overlay, justifyContent: "center", paddingHorizontal: 20 }]}>
+                    <View style={[styles.modalContent, { backgroundColor: colors.bg, borderRadius: 24, padding: 24, maxHeight: "auto" }]}>
+                        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
+                            <Text style={[styles.modalTitle, { color: colors.text }]}>Invite Friend</Text>
+                            <Pressable onPress={() => { setInviteFriendModal(false); setInviteTripSelected(null); setInviteTargetCode(""); }}>
+                                <Ionicons name="close" size={24} color={colors.textSecondary} />
+                            </Pressable>
+                        </View>
+                        <Text style={{ color: colors.textSecondary, fontSize: 13, marginBottom: 20, lineHeight: 20 }}>
+                            Want to invite someone specifically? Ask them for their 6-digit <Text style={{ fontWeight: '800' }}>Profile Unique Code</Text> (found on their Profile page) and enter it below to send them an invitation request!
+                        </Text>
+                        <Input icon="person-outline" label="Friend's Profile Code" value={inviteTargetCode} onChangeText={setInviteTargetCode} placeholder="e.g. A1B2C3" />
+                        <PrimaryButton title="Send Invitation" onPress={handleSendInvite} loading={sendingInvite} />
                     </View>
                 </View>
             </Modal>

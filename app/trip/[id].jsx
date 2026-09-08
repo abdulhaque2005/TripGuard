@@ -126,75 +126,144 @@ export default function TripDetail() {
                     <head>
                         <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no" />
                         <style>
-                            @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700&family=Inter:wght@400;500;700&display=swap');
-                            body { font-family: 'Inter', sans-serif; padding: 40px; color: #1e293b; background-color: #f8fafc; }
-                            .header { text-align: center; padding-bottom: 25px; border-bottom: 3px solid #0f172a; margin-bottom: 35px; }
-                            h1 { font-family: 'Playfair Display', serif; color: #0f172a; font-size: 42px; margin: 0 0 10px 0; letter-spacing: -1px; }
-                            .subtitle { color: #64748b; font-size: 14px; text-transform: uppercase; letter-spacing: 2px; font-weight: 700; margin: 0;}
-                            .grid-container { display: flex; flex-wrap: wrap; gap: 30px; margin-bottom: 30px; }
-                            .grid-container > .card { flex: 1; min-width: 300px; margin-bottom: 0px; }
-                            .card { background: #ffffff; padding: 28px; border-radius: 16px; margin-bottom: 30px; box-shadow: 0 10px 30px -5px rgba(0,0,0,0.08); border: 1px solid #e2e8f0; }
-                            .card-highlight { background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); color: #ffffff; border: none; }
-                            .card-highlight .section-title { color: #38bdf8; border-bottom-color: rgba(255,255,255,0.2); }
-                            .card-highlight .row { border-bottom-color: rgba(255,255,255,0.1); }
-                            .card-highlight .val { color: #ffffff; }
-                            .row { display: flex; justify-content: space-between; margin-bottom: 14px; font-size: 15px; border-bottom: 1px solid #f1f5f9; padding-bottom: 10px; }
-                            .row:last-child { border-bottom: none; margin-bottom: 0; padding-bottom: 0; }
-                            .section-title { font-size: 18px; font-weight: 800; margin-bottom: 22px; color: #0f172a; text-transform: uppercase; letter-spacing: 1.5px; border-bottom: 2px solid #e2e8f0; padding-bottom: 8px; }
-                            .val { font-weight: 700; color: #334155; text-align: right; max-width: 65%; }
-                            .badge { padding: 4px 12px; border-radius: 20px; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 1px; }
-                            .badge.active { background: #10b981; color: #ffffff; }
-                            .badge.completed { background: #64748b; color: #ffffff; }
-                            .badge.planned { background: #3b82f6; color: #ffffff; }
-                            .incident-card { background: #fff1f2; border-left: 4px solid #e11d48; margin-bottom: 15px; padding: 18px; border-radius: 8px; }
-                            .incident-card:last-child { margin-bottom: 0; }
-                            .incident-title { font-weight: 800; color: #9f1239; font-size: 16px; margin-bottom: 10px; }
-                            .footer { text-align: center; margin-top: 50px; font-size: 12px; color: #94a3b8; border-top: 1px solid #e2e8f0; padding-top: 25px; font-weight: 500; line-height: 1.8;}
-                            .brand { display: inline-block; background: #0f172a; color: #fff; padding: 5px 14px; border-radius: 20px; font-weight: 800; letter-spacing: 1px; font-size: 13px; margin: 10px 0;}
+                            @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;700;800&display=swap');
+                            body { 
+                                font-family: 'Outfit', sans-serif; 
+                                padding: 0; margin: 0; 
+                                color: #111827; background-color: #f3f4f6; 
+                            }
+                            
+                            .brand-banner {
+                                background: linear-gradient(135deg, #0A0E1A 0%, #004D40 100%);
+                                color: white;
+                                padding: 50px 50px;
+                                display: flex;
+                                justify-content: space-between;
+                                align-items: center;
+                                border-bottom: 5px solid #00D09E;
+                            }
+
+                            .brand-banner h1 {
+                                margin: 0; font-size: 38px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase;
+                            }
+                            .brand-banner .subtitle {
+                                margin: 5px 0 0 0; color: #00D09E; font-size: 13px; letter-spacing: 3px; font-weight: 700; text-transform: uppercase;
+                            }
+                            
+                            .banner-right { text-align: right; }
+                            .banner-right .doc-id { color: rgba(255,255,255,0.6); font-family: monospace; font-size: 11px; letter-spacing: 1.5px; }
+                            .banner-right .date { font-weight: 800; font-size: 18px; margin-top: 5px; color: #fff;}
+
+                            .content-wrapper { padding: 40px 50px; }
+                            
+                            .grid-container { display: flex; flex-wrap: wrap; gap: 25px; margin-bottom: 25px; }
+                            .grid-container > .card { flex: 1; min-width: 45%; }
+                            
+                            .card { 
+                                background: #ffffff; padding: 25px; border-radius: 16px; margin-bottom: 25px; 
+                                border: 1px solid #e5e7eb; box-shadow: 0 10px 25px -5px rgba(0,0,0,0.05); 
+                            }
+                            
+                            .section-title { 
+                                font-size: 16px; font-weight: 800; margin-bottom: 20px; color: #0A0E1A; 
+                                text-transform: uppercase; letter-spacing: 1px; padding-bottom: 12px; border-bottom: 2px dashed #e5e7eb; 
+                            }
+                            
+                            .row { display: flex; justify-content: space-between; padding: 12px 0; border-bottom: 1px solid #f9fafb; font-size: 14px; align-items: center;}
+                            .row:last-child { border-bottom: none; padding-bottom: 0; }
+                            
+                            .label { color: #64748b; font-weight: 500; font-size: 13px; text-transform: uppercase; letter-spacing: 0.5px;}
+                            .val { font-weight: 800; color: #1e293b; text-align: right; max-width: 70%; line-height: 1.4; font-size: 15px;}
+                            
+                            .route-highlight {
+                                background: #f0fdf9; padding: 15px; border-radius: 12px; margin-bottom: 15px;
+                                border-left: 4px solid #00D09E;
+                                display: flex; justify-content: space-between; align-items: center;
+                            }
+                            .route-highlight .val { color: #064e3b; font-size: 16px; }
+
+                            .badge { padding: 5px 12px; border-radius: 8px; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 1.5px; border: 1px solid transparent; }
+                            .badge.active { background: #10b98120; color: #059669; border-color: #10b98150; }
+                            
+                            .incident-card { background: #fff1f2; border-left: 4px solid #e11d48; margin-bottom: 15px; padding: 16px; border-radius: 8px; }
+                            .incident-title { font-weight: 800; color: #be123c; font-size: 15px; margin-bottom: 8px; }
+                            
+                            .footer { 
+                                text-align: center; margin: 30px 50px 50px 50px; font-size: 12px; color: #94a3b8; 
+                                border-top: 2px solid #e2e8f0; padding-top: 30px; font-weight: 500; 
+                            }
+                            .footer-brand { color: #0A0E1A; font-weight: 800; font-size: 15px; letter-spacing: 3px; margin-bottom: 6px; }
                         </style>
                     </head>
                     <body>
-                        <div class="header">
-                            <h1>TripGuard Itinerary</h1>
-                            <p class="subtitle">Secure Travel Document • ${new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}</p>
+                        <div class="brand-banner">
+                            <div class="banner-left">
+                                <h1>TripGuard Itinerary</h1>
+                                <p class="subtitle">Certified Travel Document</p>
+                            </div>
+                            <div class="banner-right">
+                                <div class="doc-id">DOC ID: ${trip._id.substring(0, 8).toUpperCase()}</div>
+                                <div class="date">${new Date().toLocaleDateString("en-US", { month: "short", day: "2-digit", year: "numeric" })}</div>
+                            </div>
                         </div>
                         
-                        <div class="grid-container">
-                            <div class="card card-highlight">
-                                <div class="section-title">Trip Overview</div>
-                                <div class="row"><b style="color: #94a3b8">Title:</b> <span class="val">${trip.title}</span></div>
-                                <div class="row"><b style="color: #94a3b8">Origin:</b> <span class="val">${trip.origin || "Not specified"}</span></div>
-                                <div class="row"><b style="color: #94a3b8">Destination:</b> <span class="val">${trip.destination}</span></div>
-                                <div class="row"><b style="color: #94a3b8">Status:</b> <span class="val"><span class="badge ${trip.status}">${trip.status}</span></span></div>
-                                <div class="row"><b style="color: #94a3b8">Dates:</b> <span class="val">${formatDate(trip.startDate) || "TBD"} - ${formatDate(trip.endDate) || "TBD"}</span></div>
+                        <div class="content-wrapper">
+                            <div class="card" style="padding-bottom: 15px;">
+                                <div class="section-title">Trip Route & Core Details</div>
+                                <div class="route-highlight">
+                                    <span class="label" style="color: #047857;">Travel Route</span> 
+                                    <span class="val">${trip.origin || "Origin Not Set"} ➜ ${trip.destination}</span>
+                                </div>
+                                <div class="row"><span class="label">Trip Name</span> <span class="val">${trip.title}</span></div>
+                                <div class="row"><span class="label">Trip Mode</span> <span class="val" style="color: #00D09E;">${(trip.members && trip.members.length > 0) ? "👥 Group Travel" : "👤 Solo Trip"}</span></div>
+                                <div class="row"><span class="label">Current Status</span> <span class="val"><span class="badge ${trip.status}">${trip.status}</span></span></div>
+                                <div class="row"><span class="label">Travel Window</span> <span class="val">${formatDate(trip.startDate) || "TBD"} — ${formatDate(trip.endDate) || "TBD"}</span></div>
                             </div>
 
+                            <div class="grid-container">
+                                <div class="card">
+                                    <div class="section-title">Logistics</div>
+                                    <div class="row"><span class="label">Estimated Budget</span> <span class="val" style="color: #059669; font-size: 18px;">₹${trip.budget || 0}</span></div>
+                                    <div class="row"><span class="label">Members Joined</span> <span class="val">${trip.members?.length || 0} Traveller(s)</span></div>
+                                </div>
+                                <div class="card">
+                                    <div class="section-title">Security & Access</div>
+                                    <div class="row"><span class="label">Host Invite Code</span> <span class="val" style="font-family: monospace; font-size: 16px; background:#f1f5f9; padding:2px 8px; border-radius:4px;">${trip.inviteCode || "None"}</span></div>
+                                    <div class="row"><span class="label">Unique Trip DB_ID</span> <span class="val" style="font-family: monospace; font-size: 11px;">#${trip._id}</span></div>
+                                </div>
+                            </div>
+
+                            ${trip.description ? `
                             <div class="card">
-                                <div class="section-title">Logistics & Party</div>
-                                <div class="row"><b style="color: #64748b">Allocated Budget:</b> <span class="val" style="color: #059669; font-size: 18px;">₹${trip.budget || 0}</span></div>
-                                <div class="row"><b style="color: #64748b">Members Joined:</b> <span class="val">${trip.members?.length || 0} Traveller(s)</span></div>
-                                <div class="row"><b style="color: #64748b">Secure Trip ID:</b> <span class="val" style="font-family: monospace; font-size: 12px; color: #94a3b8;">${trip._id}</span></div>
+                                <div class="section-title">Travel Notes</div>
+                                <p style="font-size: 15px; line-height: 1.8; color: #475569; margin: 0; font-weight: 400;">${trip.description}</p>
+                            </div>` : ""}
+
+                            <div class="card" style="border: 2px solid #00D09E;">
+                                <div class="section-title" style="color: #00D09E; border-bottom: none; margin-bottom: 10px;">Security Guard: Linked Emergency Contacts</div>
+                                <div style="background: #eef2ff; padding: 10px 15px; border-radius: 8px; margin-bottom: 15px; font-size: 13px; color: #4f46e5; border-left: 3px solid #6366f1;">
+                                    If SOS is triggered, these verified individuals will instantly receive Live GPS via SMS & Email.
+                                </div>
+                                ${uniqueContacts.length > 0 ?
+                    uniqueContacts.map((p) => `
+                                    <div class="row" style="background:#f8fafc; padding: 14px 16px; border-radius:10px; margin-bottom:10px; border:1px solid #e2e8f0; display:block;">
+                                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+                                            <span style="font-size: 16px; color: #0A0E1A; font-weight: 800;">✧ ${p.name}</span> 
+                                            <span style="font-family: monospace; font-size:15px; font-weight:800; color: #0f172a;">${p.phone}</span>
+                                        </div>
+                                        ${p.email ? `<div style="font-size: 13px; font-family: 'Outfit', sans-serif; color: #64748b; margin-left: 20px;">✉️ ${p.email}</div>` : ''}
+                                    </div>
+                                `).join("")
+                    : "<p style='color: #ef4444; font-weight: 700; margin: 0; font-size: 14px;'>⚠️ No emergency contacts configured. This trip is heavily at risk.</p>"}
                             </div>
+
+                            ${incidentsHtml}
                         </div>
-
-                        ${trip.description ? `
-                        <div class="card">
-                            <div class="section-title">Travel Notes & Description</div>
-                            <p style="font-size: 15px; line-height: 1.7; color: #475569; margin: 0;">${trip.description}</p>
-                        </div>` : ""}
-
-                        <div class="card" style="border-left: 4px solid #3b82f6;">
-                            <div class="section-title">Linked Emergency Contacts</div>
-                            ${uniqueContacts.length > 0 ?
-                    uniqueContacts.map((p) => `<div class="row"><b><span style="color: #3b82f6; margin-right:6px;">✦</span> ${p.name}:</b> <span class="val" style="font-family: monospace;">${p.phone} ${p.email ? `<br><span style="color: #94a3b8; font-size: 12px; font-family: 'Inter', sans-serif;">${p.email}</span>` : ''}</span></div>`).join("")
-                    : "<p style='color: #94a3b8; font-style: italic; margin: 0;'>No emergency contacts configured for this user or trip.</p>"}
-                        </div>
-
-                        ${incidentsHtml}
 
                         <div class="footer">
-                            Generated by <br/><span class="brand">TRIPGUARD</span><br/>
-                            <span>Protecting your journeys globally. Validated secure document.</span>
+                            <div class="footer-brand">TRIPGUARD DIGITAL SYSTEM</div>
+                            This is an automated, verified secure travel itinerary document.<br>
+                            TripGuard — Protecting your journeys globally since inception.
                         </div>
                     </body>
                 </html>

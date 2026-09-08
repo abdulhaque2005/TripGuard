@@ -73,24 +73,38 @@ export default function Register() {
             return;
         }
 
-        if (!isLoaded) {
+        if (!signUp) {
             setErrorMsg("Authentication service is connecting... Please wait a few seconds.");
             return;
         }
 
         setLoading(true);
         try {
-            await signUp.create({
+            const signupAttempt = await signUp.create({
                 emailAddress: email.trim(),
                 password,
                 firstName: name.trim().split(" ")[0],
                 lastName: name.trim().split(" ").slice(1).join(" ") || undefined,
             });
 
-            await signUp.prepareEmailAddressVerification({ strategy: "email_code" });
-            setPendingVerification(true);
+            if (signupAttempt && signupAttempt.status === "complete") {
+                await setActive({ session: signupAttempt.createdSessionId });
+                router.replace("/(tabs)");
+            } else {
+                // Ensure we call the verification method on the active, populated object
+                const targetObj = signupAttempt.prepareEmailAddressVerification ? signupAttempt : signUp;
+
+                if (targetObj.prepareEmailAddressVerification) {
+                    await targetObj.prepareEmailAddressVerification({ strategy: "email_code" });
+                } else if (targetObj.prepareVerification) {
+                    await targetObj.prepareVerification({ strategy: "email_code" });
+                }
+
+                setPendingVerification(true);
+            }
         } catch (err) {
-            const errorMessage = err.errors?.[0]?.longMessage || err.errors?.[0]?.message || "Something went wrong";
+            console.error("Register Error:", err, JSON.stringify(err));
+            const errorMessage = err.errors?.[0]?.longMessage || err.errors?.[0]?.message || err.message || JSON.stringify(err) || "Something went wrong";
             setErrorMsg(errorMessage);
         } finally {
             setLoading(false);
@@ -98,15 +112,23 @@ export default function Register() {
     };
 
     const handleVerifyEmail = async () => {
-        if (!isLoaded) return;
+        if (!signUp) return;
 
         setLoading(true);
         try {
-            const result = await signUp.attemptEmailAddressVerification({
-                code,
-            });
+            const targetObj = signUp.attemptEmailAddressVerification ? signUp : signUp;
+            let result;
 
-            if (result.status === "complete") {
+            if (targetObj.attemptEmailAddressVerification) {
+                result = await targetObj.attemptEmailAddressVerification({ code });
+            } else if (targetObj.attemptVerification) {
+                result = await targetObj.attemptVerification({ strategy: "email_code", code });
+            } else {
+                // Fallback literal attempt for very specific Clerk react native versions
+                result = await targetObj.attemptEmailAddressVerification({ code });
+            }
+
+            if (result && result.status === "complete") {
                 await setActive({ session: result.createdSessionId });
                 router.replace("/(tabs)");
             } else {

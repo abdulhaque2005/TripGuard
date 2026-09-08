@@ -36,10 +36,12 @@ export default function useLocation() {
 
                 if (addressResult && addressResult.length > 0) {
                     const addr = addressResult[0];
-                    const formatted = [addr.name, addr.street, addr.city, addr.region, addr.country]
+                    const formatted = [addr.name, addr.street, addr.subregion, addr.city, addr.region, addr.country]
                         .filter(Boolean)
+                        .filter(part => !part.includes('+') && !part.match(/^[A-Z0-9]{4,5}\+[A-Z0-9]{2,3}/))
+                        .filter((v, i, a) => a.indexOf(v) === i) // deduplicate names
                         .join(", ");
-                        
+
                     setAddress(formatted);
                 } else {
                     throw new Error("No address result");
@@ -70,6 +72,8 @@ export default function useLocation() {
         }
     };
 
+    const [isWatching, setIsWatching] = useState(false);
+
     const startWatching = async () => {
         const { status } = await Location.requestForegroundPermissionsAsync();
         if (status !== "granted") {
@@ -77,16 +81,41 @@ export default function useLocation() {
             return;
         }
 
+        try {
+            await Location.requestBackgroundPermissionsAsync();
+        } catch (e) {
+            console.log("Background location not supported in this context.");
+        }
+
+        if (watcherRef.current) watcherRef.current.remove();
+
         watcherRef.current = await Location.watchPositionAsync(
             {
                 accuracy: Location.Accuracy.High,
-                timeInterval: 5000,
-                distanceInterval: 10,
+                timeInterval: 60000,
+                distanceInterval: 50,
             },
             (newLocation) => {
                 setLocation(newLocation.coords);
+
+                // Silent geocode update for moving address
+                Location.reverseGeocodeAsync({
+                    latitude: newLocation.coords.latitude,
+                    longitude: newLocation.coords.longitude
+                }).then(addressResult => {
+                    if (addressResult && addressResult.length > 0) {
+                        const addr = addressResult[0];
+                        const formatted = [addr.name, addr.street, addr.subregion, addr.city, addr.region, addr.country]
+                            .filter(Boolean)
+                            .filter(part => !part.includes('+') && !part.match(/^[A-Z0-9]{4,5}\+[A-Z0-9]{2,3}/))
+                            .filter((v, i, a) => a.indexOf(v) === i)
+                            .join(", ");
+                        setAddress(formatted);
+                    }
+                }).catch(() => { });
             }
         );
+        setIsWatching(true);
     };
 
     const stopWatching = () => {
@@ -94,6 +123,7 @@ export default function useLocation() {
             watcherRef.current.remove();
             watcherRef.current = null;
         }
+        setIsWatching(false);
     };
 
     useEffect(() => {
@@ -108,6 +138,7 @@ export default function useLocation() {
         address,
         loading,
         error,
+        isWatching,
         getCurrentLocation,
         startWatching,
         stopWatching,

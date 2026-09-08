@@ -102,21 +102,26 @@ export default function Home() {
     );
 
     useEffect(() => {
+        if (!user) return;
         getCurrentLocation();
         fetchDashboard();
-    }, []);
+    }, [user]);
 
     const fetchDashboard = async () => {
         try {
             const contacts = await getRequest("/contacts");
+            const storageKey = "hasShownTrustedContact_" + (user?._id || user?.email || "unknown");
+
             if (!contacts || contacts.length === 0) {
+                // Force onboarding if they literally have zero contacts
                 setOnboardingVisible(true);
             } else if (!shownWelcomeModalRef.current) {
-                const hasShown = await AsyncStorage.getItem("hasShownTrustedContact_" + user?.id);
+                // If they have contacts, ask them to confirm if it's their first time logging in
+                const hasShown = await AsyncStorage.getItem(storageKey);
                 if (!hasShown) {
                     setPrimaryContact(contacts[0]);
                     setExistingContactModalVisible(true);
-                    await AsyncStorage.setItem("hasShownTrustedContact_" + user?.id, "true");
+                    await AsyncStorage.setItem(storageKey, "true");
                 }
                 shownWelcomeModalRef.current = true;
             }
@@ -172,37 +177,37 @@ export default function Home() {
             from: "Delhi", to: "Manali",
             days: "4 Days, 3 Nights", budget: "₹12,500",
             desc: "Experience the snow-capped mountains of Solang Valley, Rohtang Pass, and cozy aesthetic cafes in Old Manali.",
-            image: require("../../assets/images/suggestions/real_manali_1788085230921.png")
+            image: require("../../assets/images/suggestions/real_manali_1788085230921.jpg")
         },
         {
             from: "Mumbai", to: "Goa",
             days: "5 Days, 4 Nights", budget: "₹18,000",
             desc: "Relax on the sunny beaches of Baga, enjoy vibrant nightlife, and explore the historic churches of Old Goa.",
-            image: require("../../assets/images/suggestions/real_goa_1788085370249.png")
+            image: require("../../assets/images/suggestions/real_goa_1788085370249.jpg")
         },
         {
             from: "Bangalore", to: "Coorg",
             days: "3 Days, 2 Nights", budget: "₹8,000",
             desc: "Lush green coffee plantations, beautiful Abbey Falls, and a perfect weekend getaway in the 'Scotland of India'.",
-            image: require("../../assets/images/suggestions/real_coorg_1788085385637.png")
+            image: require("../../assets/images/suggestions/real_coorg_1788085385637.jpg")
         },
         {
             from: "Jaipur", to: "Udaipur",
             days: "4 Days, 3 Nights", budget: "₹15,000",
             desc: "Explore the City of Lakes. Visit the majestic City Palace, take a boat ride on Lake Pichola, and admire the royal architecture.",
-            image: require("../../assets/images/suggestions/real_udaipur_1788085400688.png")
+            image: require("../../assets/images/suggestions/real_udaipur_1788085400688.jpg")
         },
         {
             from: "Chennai", to: "Pondicherry",
             days: "3 Days, 2 Nights", budget: "₹7,500",
             desc: "Wander through the French Quarter, spend a peaceful evening at Promenade Beach, and cycle around Auroville.",
-            image: require("../../assets/images/suggestions/real_pondicherry_1788085415212.png")
+            image: require("../../assets/images/suggestions/real_pondicherry_1788085415212.jpg")
         },
         {
             from: "Kochi", to: "Munnar",
             days: "4 Days, 3 Nights", budget: "₹10,500",
             desc: "Get lost in the misty tea gardens, visit Mattupetty Dam, and spot diverse wildlife at Eravikulam National Park.",
-            image: require("../../assets/images/suggestions/real_munnar_1788085427472.png")
+            image: require("../../assets/images/suggestions/real_munnar_1788085427472.jpg")
         }
     ];
 
@@ -246,7 +251,7 @@ export default function Home() {
                                 </View>
                                 <Pressable onPress={() => router.push("/(tabs)/profile")}>
                                     {avatarUri || user?.avatar ? (
-                                        <Image source={{ uri: avatarUri || user?.avatar }} style={{ width: 44, height: 44, borderRadius: 22 }} />
+                                        <Image source={{ uri: avatarUri || (user?.avatar?.startsWith("http") ? user.avatar : `${BASE_DOMAIN}${user.avatar}`) }} style={{ width: 44, height: 44, borderRadius: 22 }} />
                                     ) : (
                                         <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: colors.primary + "20", alignItems: 'center', justifyContent: 'center' }}>
                                             <Text style={{ fontSize: 18, fontWeight: '700', color: colors.primary }}>{user?.name?.charAt(0)?.toUpperCase() || "T"}</Text>
@@ -362,7 +367,7 @@ export default function Home() {
                                     }
                                 ]}
                             >
-                                <Image source={route.image} style={{ width: "100%", height: 160 }} />
+                                <Image source={route.image} style={{ width: "100%", height: 160, borderTopLeftRadius: 19, borderTopRightRadius: 19 }} />
                                 <View style={{ padding: 18 }}>
                                     <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6 }}>
                                         <Text style={[{ color: colors.text, fontSize: 20, fontWeight: "900" }]}>{route.from}</Text>
@@ -386,29 +391,37 @@ export default function Home() {
                         style={[styles.locationCard, { backgroundColor: colors.card, borderColor: colors.border }]}
                     >
                         <View style={styles.locationHeader}>
-                            <Ionicons name="navigate" size={18} color={colors.primary} />
-                            <Text style={[styles.locationTitle, { color: colors.text }]}>Current Location</Text>
+                            <View style={{ backgroundColor: colors.primary + "15", padding: 8, borderRadius: 10 }}>
+                                <Ionicons name="navigate" size={18} color={colors.primary} />
+                            </View>
+                            <Text style={[styles.locationTitle, { color: colors.text, fontSize: 16, fontFamily: "PlayfairDisplay_700Bold" }]}>Current Location</Text>
                         </View>
                         {location ? (
-                            <>
-                                <Text style={[styles.locationAddress, { color: colors.textSecondary }]}>
-                                    {address || "Getting address..."}
+                            <View style={{ marginTop: 4 }}>
+                                <Text style={[styles.locationAddress, { color: colors.textSecondary, marginBottom: 8 }]} numberOfLines={2}>
+                                    {address || "Getting accurate address details..."}
                                 </Text>
-                                <View style={styles.coordRow}>
-                                    <Text style={[styles.coord, { color: colors.textMuted }]}>
-                                        {location.latitude?.toFixed(4)}, {location.longitude?.toFixed(4)}
-                                    </Text>
-                                    {location.accuracy && (
+                                <View style={[styles.coordRow, { borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 12 }]}>
+                                    <View style={{ flexDirection: "row", alignItems: "center" }}>
+                                        <Ionicons name="location-outline" size={14} color={colors.textMuted} style={{ marginRight: 4 }} />
                                         <Text style={[styles.coord, { color: colors.textMuted }]}>
+                                            {location.latitude?.toFixed(4)}, {location.longitude?.toFixed(4)}
+                                        </Text>
+                                    </View>
+                                    {location.accuracy && (
+                                        <Text style={[styles.coord, { color: colors.textSecondary, fontWeight: '600' }]}>
                                             ±{location.accuracy?.toFixed(0)}m
                                         </Text>
                                     )}
                                 </View>
-                            </>
+                            </View>
                         ) : (
-                            <Text style={[styles.locationAddress, { color: colors.textMuted }]}>
-                                {locLoading ? "Getting location..." : "Tap to get location"}
-                            </Text>
+                            <View style={{ marginTop: 8, flexDirection: "row", alignItems: "center" }}>
+                                {locLoading && <Ionicons name="sync" size={14} color={colors.primary} style={{ marginRight: 6 }} />}
+                                <Text style={[styles.locationAddress, { color: locLoading ? colors.primary : colors.textMuted }]}>
+                                    {locLoading ? "Detecting exact location..." : "Tap to enable location"}
+                                </Text>
+                            </View>
                         )}
                     </Pressable>
 
@@ -436,7 +449,7 @@ export default function Home() {
                         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 30 }}>
                             <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, marginRight: 10 }}>
                                 {avatarUri || user?.avatar ? (
-                                    <Image source={{ uri: avatarUri || user?.avatar }} style={{ width: 48, height: 48, borderRadius: 24, marginRight: 12 }} />
+                                    <Image source={{ uri: avatarUri || (user?.avatar?.startsWith("http") ? user.avatar : `${BASE_DOMAIN}${user.avatar}`) }} style={{ width: 48, height: 48, borderRadius: 24, marginRight: 12 }} />
                                 ) : (
                                     <View style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: colors.primary + "20", alignItems: 'center', justifyContent: 'center', marginRight: 12 }}>
                                         <Text style={{ fontSize: 20, fontWeight: '700', color: colors.primary }}>{user?.name?.charAt(0)?.toUpperCase() || "U"}</Text>

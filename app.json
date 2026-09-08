@@ -17,6 +17,11 @@
     },
     "android": {
       "package": "com.tripguard.app",
+      "config": {
+        "googleMaps": {
+          "apiKey": "AIzaSyBUXn2qpXBi-o6VZVZF7EpU-N59RBbyTrM"
+        }
+      },
       "adaptiveIcon": {
         "backgroundColor": "#0A0E1A",
         "foregroundImage": "./assets/android-icon-foreground.png",

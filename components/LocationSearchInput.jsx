@@ -1,16 +1,17 @@
-import { View, Text, TextInput, Pressable, StyleSheet, ActivityIndicator } from "react-native";
+import { View, Text, TextInput, Pressable, StyleSheet, ActivityIndicator, Keyboard } from "react-native";
 import { useState, useRef, useCallback } from "react";
 import { Ionicons } from "@expo/vector-icons";
 import * as Location from "expo-location";
 import { useTheme } from "../context/ThemeContext";
 
-export default function LocationSearchInput({ label, value, onSelect, placeholder, icon = "location-outline", zIndex = 1 }) {
+export default function LocationSearchInput({ label, value, onSelect, onSelectFull, placeholder, icon = "location-outline", zIndex = 1 }) {
     const { colors, isDark } = useTheme();
     const [query, setQuery] = useState(value || "");
     const [results, setResults] = useState([]);
     const [loading, setLoading] = useState(false);
     const [showResults, setShowResults] = useState(false);
     const debounceRef = useRef(null);
+    const inputRef = useRef(null);
 
     const handleUseCurrentLocation = async () => {
         setLoading(true);
@@ -30,13 +31,20 @@ export default function LocationSearchInput({ label, value, onSelect, placeholde
 
             let realAddressName = "";
             try {
-                const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}`, {
+                const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&addressdetails=1&lat=${lat}&lon=${lon}`, {
                     headers: { "User-Agent": "TripGuard/1.0", "Accept-Language": "en" }
                 });
                 const data = await res.json();
-                if (data && data.display_name) {
-                    const parts = data.display_name.split(",");
-                    realAddressName = parts.slice(0, 3).join(",").trim();
+                if (data && data.address) {
+                    const addr = data.address;
+                    const city = addr.city || addr.town || addr.village || addr.county || "";
+                    const state = addr.state || "";
+
+                    let parts = [city, state].filter(Boolean);
+                    if (parts.length === 0 && data.display_name) {
+                        parts = data.display_name.split(",").map(p => p.trim());
+                    }
+                    realAddressName = [...new Set(parts)].slice(0, 3).join(", ");
                 }
             } catch (e) {
                 console.log("Reverse geocode fetch failed:", e);
@@ -47,7 +55,10 @@ export default function LocationSearchInput({ label, value, onSelect, placeholde
             }
 
             setQuery(realAddressName);
-            onSelect(realAddressName);
+            Keyboard.dismiss();
+            inputRef.current?.blur();
+            if (onSelect) onSelect(realAddressName);
+            if (onSelectFull) onSelectFull({ lat, lon, name: realAddressName });
         } catch (err) {
             console.log("Current location error:", err);
             setQuery("Current Location");
@@ -88,6 +99,31 @@ export default function LocationSearchInput({ label, value, onSelect, placeholde
                 state: item.address?.state || "",
                 country: item.address?.country || "",
             }));
+
+            if (formatted.length === 0) {
+                // Try Photon fuzzy fallback
+                try {
+                    const pRes = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(text)}&limit=6`);
+                    const pData = await pRes.json();
+                    if (pData.features && pData.features.length > 0) {
+                        const pFormatted = pData.features.map((f) => ({
+                            id: f.properties.osm_id?.toString() || Math.random().toString(),
+                            name: f.properties.name || f.properties.city || "",
+                            fullName: `${f.properties.name || f.properties.city}, ${f.properties.state || ""}`,
+                            lat: f.geometry.coordinates[1],
+                            lon: f.geometry.coordinates[0],
+                            type: f.properties.osm_value || "location",
+                            city: f.properties.city || f.properties.town || f.properties.county || "",
+                            state: f.properties.state || "",
+                            country: f.properties.country || ""
+                        }));
+                        setResults(pFormatted.filter(i => i.name));
+                        setShowResults(true);
+                        return;
+                    }
+                } catch (e) { }
+            }
+
             setResults(formatted);
             setShowResults(true);
         } catch (err) {
@@ -109,11 +145,17 @@ export default function LocationSearchInput({ label, value, onSelect, placeholde
     };
 
     const handleSelectResult = (item) => {
-        const displayName = item.city
-            ? `${item.city}${item.state ? ", " + item.state : ""}${item.country ? ", " + item.country : ""}`
-            : item.name;
+        let nameParts = [item.name];
+        if (item.city && item.city !== item.name) nameParts.push(item.city);
+        if (item.state && !nameParts.includes(item.state)) nameParts.push(item.state);
+
+        const displayName = nameParts.join(", ");
+
         setQuery(displayName);
-        onSelect(displayName);
+        Keyboard.dismiss();
+        inputRef.current?.blur();
+        if (onSelect) onSelect(displayName);
+        if (onSelectFull) onSelectFull({ lat: item.lat, lon: item.lon, name: displayName });
         setShowResults(false);
         setResults([]);
     };
@@ -153,6 +195,7 @@ export default function LocationSearchInput({ label, value, onSelect, placeholde
                 </Pressable>
 
                 <TextInput
+                    ref={inputRef}
                     style={[styles.input, { color: colors.text }]}
                     value={query}
                     onChangeText={handleChangeText}
