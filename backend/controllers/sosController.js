@@ -72,10 +72,7 @@ const sendSOS = async (req, res) => {
         let lngStr = longitude ? Number(longitude).toFixed(5) : "0.00000";
         let currentTimeStr = new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata", dateStyle: "full", timeStyle: "medium" });
 
-        let smsBody = `🚨 SOS EMERGENCY! 🚨
-⚠️ ${userName} is in danger & needs IMMEDIATE help!
-🕒 ${currentTimeStr}
-📍 Map: https://maps.google.com/?q=${latStr},${lngStr}`;
+        let smsBody = `SOS EMERGENCY!\n${userName} is in danger & needs IMMEDIATE help!\nTime: ${currentTimeStr}\nMap: https://maps.google.com/?q=${latStr},${lngStr}`;
 
         const smsPromises = (accountSid && authToken && twilioPhone) ? validContacts.map((contact) => {
             let cleanPhone = (contact.phone || "").replace(/[^0-9+]/g, "");
@@ -206,7 +203,8 @@ const sendSOS = async (req, res) => {
                         </body>
                         </html>
                     `
-                }).catch(e => console.log("Email error:", e.message));
+                }).then(() => console.log("Email Sent Successfully to:", contact.email))
+                    .catch(e => console.log("Email error:", e.message));
             } catch (e) {
                 return Promise.resolve();
             }
