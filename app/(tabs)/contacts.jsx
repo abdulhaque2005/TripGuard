@@ -4,7 +4,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useTheme } from "../../context/ThemeContext";
-import { getRequest, postRequest, deleteRequest } from "../../services/api";
+import { getRequest, postRequest, putRequest, deleteRequest } from "../../services/api";
 import useContacts from "../../hooks/useContacts";
 import * as yup from "yup";
 import SearchBar from "../../components/SearchBar";

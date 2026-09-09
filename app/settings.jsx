@@ -1,5 +1,5 @@
 import { View, Text, ScrollView, StyleSheet, KeyboardAvoidingView, Platform, Alert, Pressable } from "react-native";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
@@ -19,6 +19,40 @@ export default function Settings() {
         newPassword: ""
     });
     const [loading, setLoading] = useState(false);
+    const [contacts, setContacts] = useState([]);
+    const [isAddingContact, setIsAddingContact] = useState(false);
+    const [newContact, setNewContact] = useState({ name: "", phone: "", email: "" });
+    const [savingContact, setSavingContact] = useState(false);
+
+    useEffect(() => {
+        const fetchContacts = async () => {
+            try {
+                const data = await require("../services/api").getRequest("/contacts");
+                setContacts(data || []);
+            } catch (e) {
+                console.log("Settings fetch contacts error:", e);
+            }
+        };
+        fetchContacts();
+    }, []);
+
+    const handleAddContact = async () => {
+        if (!newContact.name.trim() || !newContact.phone.trim()) {
+            Alert.alert("Validation Error", "Name and Phone are required.");
+            return;
+        }
+        setSavingContact(true);
+        try {
+            const added = await require("../services/api").postRequest("/contacts", newContact);
+            setContacts([...contacts, added]);
+            setIsAddingContact(false);
+            setNewContact({ name: "", phone: "", email: "" });
+        } catch (e) {
+            Alert.alert("Error", e.message || "Could not add contact.");
+        } finally {
+            setSavingContact(false);
+        }
+    };
 
     const handleSave = async () => {
         setLoading(true);
@@ -62,15 +96,52 @@ export default function Settings() {
                     </View>
 
                     <Text style={[styles.sectionTitle, { color: colors.primary, marginTop: 10 }]}>Emergency & Safety</Text>
-                    <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
-                        <Input
-                            icon="call-outline"
-                            label="Default Trusted Person Number"
-                            value={form.trustedPhone}
-                            onChangeText={(v) => setForm({ ...form, trustedPhone: v })}
-                            placeholder="+91 9876543210"
-                            keyboardType="phone-pad"
-                        />
+                    <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border, padding: 16 }]}>
+                        {contacts.length > 0 ? contacts.map((c, i) => (
+                            <View key={c._id || i} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: i === contacts.length - 1 ? 0 : 1, borderBottomColor: colors.border, paddingVertical: 12 }}>
+                                <View>
+                                    <Text style={{ fontSize: 16, color: colors.text, fontWeight: '700', marginBottom: 2 }}>{c.name}</Text>
+                                    <Text style={{ fontSize: 13, color: colors.textSecondary }}>{c.phone}</Text>
+                                    {c.email ? <Text style={{ fontSize: 12, color: colors.primary, marginTop: 2 }}>{c.email}</Text> : null}
+                                </View>
+                            </View>
+                        )) : (
+                            <Text style={{ color: colors.textSecondary, marginBottom: 12, fontStyle: 'italic' }}>No trusted contacts setup.</Text>
+                        )}
+
+                        {isAddingContact ? (
+                            <View style={{ marginTop: 15, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 15 }}>
+                                <Text style={{ color: colors.primary, fontWeight: '700', marginBottom: 10 }}>Add New Contact</Text>
+                                <Input icon="person-outline" label="Name *" value={newContact.name} onChangeText={(v) => setNewContact({ ...newContact, name: v })} placeholder="e.g. Guardian" />
+                                <Input icon="call-outline" label="Phone *" value={newContact.phone} onChangeText={(v) => setNewContact({ ...newContact, phone: v })} placeholder="e.g. +91 9876543210" keyboardType="phone-pad" />
+                                <Input icon="mail-outline" label="Email (Optional)" value={newContact.email} onChangeText={(v) => setNewContact({ ...newContact, email: v })} placeholder="e.g. sos@example.com" keyboardType="email-address" autoCapitalize="none" />
+
+                                <View style={{ flexDirection: 'row', gap: 10, marginTop: 5 }}>
+                                    <View style={{ flex: 1 }}>
+                                        <PrimaryButton title="Cancel" variant="outline" onPress={() => setIsAddingContact(false)} />
+                                    </View>
+                                    <View style={{ flex: 1 }}>
+                                        <PrimaryButton title="Save" loading={savingContact} onPress={handleAddContact} />
+                                    </View>
+                                </View>
+                            </View>
+                        ) : (
+                            <View style={{ flexDirection: 'row', gap: 10, marginTop: 10 }}>
+                                <View style={{ flex: 1 }}>
+                                    <PrimaryButton
+                                        title="+ Add Contact"
+                                        onPress={() => setIsAddingContact(true)}
+                                    />
+                                </View>
+                                <View style={{ flex: 1 }}>
+                                    <PrimaryButton
+                                        title="Manage All"
+                                        variant="outline"
+                                        onPress={() => router.push("/(tabs)/contacts")}
+                                    />
+                                </View>
+                            </View>
+                        )}
                     </View>
 
                     <Text style={[styles.sectionTitle, { color: colors.primary, marginTop: 10 }]}>Security</Text>

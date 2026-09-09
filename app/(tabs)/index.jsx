@@ -26,7 +26,7 @@ export default function Home() {
     const [recentIncidents, setRecentIncidents] = useState([]);
     const [avatarUri, setAvatarUri] = useState(null);
     const [onboardingVisible, setOnboardingVisible] = useState(false);
-    const [onboardingForm, setOnboardingForm] = useState({ name: "", phone: "", email: "" });
+    const [onboardingForms, setOnboardingForms] = useState([{ _id: null, name: "", phone: "", email: "" }]);
     const [creatingTrip, setCreatingTrip] = useState(false);
     const [savingContact, setSavingContact] = useState(false);
     const [menuVisible, setMenuVisible] = useState(false);
@@ -139,22 +139,34 @@ export default function Home() {
     };
 
     const submitOnboarding = async () => {
-        if (!onboardingForm.name.trim() || !onboardingForm.phone.trim()) {
-            Alert.alert("Validation Error", "Name and Phone are mandatory for your safety.");
-            return;
+        for (let i = 0; i < onboardingForms.length; i++) {
+            if (!onboardingForms[i].name.trim() || !onboardingForms[i].phone.trim()) {
+                Alert.alert("Validation Error", `Name and Phone are mandatory for Contact #${i + 1}.`);
+                return;
+            }
         }
 
         try {
             setSavingContact(true);
-            await postRequest("/contacts", {
-                name: onboardingForm.name,
-                phone: onboardingForm.phone,
-                email: onboardingForm.email || ""
-            });
+            for (const form of onboardingForms) {
+                if (form._id) {
+                    await require("../../services/api").putRequest(`/contacts/${form._id}`, {
+                        name: form.name,
+                        phone: form.phone,
+                        email: form.email || ""
+                    });
+                } else {
+                    await postRequest("/contacts", {
+                        name: form.name,
+                        phone: form.phone,
+                        email: form.email || ""
+                    });
+                }
+            }
             setOnboardingVisible(false);
-            Alert.alert("Setup Complete", "Your emergency contact has been configured.");
+            Alert.alert("Setup Complete", "Your emergency contacts have been configured.");
         } catch (err) {
-            Alert.alert("Error", err.message || "Failed to save the emergency contact.");
+            Alert.alert("Error", err.message || "Failed to save the emergency contacts.");
         } finally {
             setSavingContact(false);
         }
@@ -557,11 +569,45 @@ export default function Home() {
 
                         <Text style={{ textAlign: 'center', color: colors.textSecondary, marginBottom: 15, fontSize: 13, fontWeight: '700' }}>OR ENTER MANUALLY</Text>
 
-                        <Input icon="person-outline" label="Contact Name *" value={onboardingForm.name} onChangeText={(v) => setOnboardingForm({ ...onboardingForm, name: v })} placeholder="e.g. Guardian / Family" />
-                        <Input icon="call-outline" label="Phone Number *" value={onboardingForm.phone} onChangeText={(v) => setOnboardingForm({ ...onboardingForm, phone: v })} placeholder="e.g. +91 9876543210" keyboardType="phone-pad" />
-                        <Input icon="mail-outline" label="Email Address (SOS Backup)" value={onboardingForm.email} onChangeText={(v) => setOnboardingForm({ ...onboardingForm, email: v })} placeholder="e.g. family@example.com" keyboardType="email-address" />
+                        <ScrollView style={{ maxHeight: Dimensions.get("window").height * 0.45 }} showsVerticalScrollIndicator={false}>
+                            {onboardingForms.map((form, index) => (
+                                <View key={index} style={{ marginBottom: 20 }}>
+                                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                                        <Text style={{ color: colors.primary, fontWeight: 'bold' }}>Contact #{index + 1}</Text>
+                                        {index > 0 && (
+                                            <Pressable onPress={() => {
+                                                const newForms = [...onboardingForms];
+                                                newForms.splice(index, 1);
+                                                setOnboardingForms(newForms);
+                                            }}>
+                                                <Ionicons name="trash-outline" size={20} color="#ef4444" />
+                                            </Pressable>
+                                        )}
+                                    </View>
+                                    <Input icon="person-outline" label="Contact Name *" value={form.name} onChangeText={(v) => {
+                                        const newForms = [...onboardingForms];
+                                        newForms[index].name = v;
+                                        setOnboardingForms(newForms);
+                                    }} placeholder="e.g. Guardian / Family" />
+                                    <Input icon="call-outline" label="Phone Number *" value={form.phone} onChangeText={(v) => {
+                                        const newForms = [...onboardingForms];
+                                        newForms[index].phone = v;
+                                        setOnboardingForms(newForms);
+                                    }} placeholder="e.g. +91 9876543210" keyboardType="phone-pad" />
+                                    <Input icon="mail-outline" label="Email Address (SOS Backup)" value={form.email} onChangeText={(v) => {
+                                        const newForms = [...onboardingForms];
+                                        newForms[index].email = v;
+                                        setOnboardingForms(newForms);
+                                    }} placeholder="e.g. family@example.com" keyboardType="email-address" />
+                                </View>
+                            ))}
+                        </ScrollView>
 
-                        <PrimaryButton title="Save & Secure App" onPress={submitOnboarding} loading={savingContact} style={{ marginTop: 20 }} />
+                        <Pressable onPress={() => setOnboardingForms([...onboardingForms, { name: "", phone: "", email: "" }])} style={{ padding: 10, marginTop: -10, marginBottom: 10 }}>
+                            <Text style={{ color: colors.primary, textAlign: 'center', fontWeight: '800', fontSize: 14 }}>+ Add Another Contact</Text>
+                        </Pressable>
+
+                        <PrimaryButton title="Save & Secure App" onPress={submitOnboarding} loading={savingContact} style={{ marginTop: 10 }} />
                     </View>
                 </KeyboardAvoidingView>
             </Modal>
@@ -590,7 +636,14 @@ export default function Home() {
                                 <Pressable
                                     style={{ padding: 18, borderBottomWidth: 1, borderColor: colors.border, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}
                                     onPress={() => {
-                                        setOnboardingForm({ name: item.name, phone: item.phone || "", email: item.email || "" });
+                                        const newForms = [...onboardingForms];
+                                        const emptyIndex = newForms.findIndex(f => !f.name && !f.phone);
+                                        if (emptyIndex !== -1) {
+                                            newForms[emptyIndex] = { _id: null, name: item.name, phone: item.phone || "", email: item.email || "" };
+                                        } else {
+                                            newForms.push({ _id: null, name: item.name, phone: item.phone || "", email: item.email || "" });
+                                        }
+                                        setOnboardingForms(newForms);
                                         setPickerVisible(false);
                                     }}
                                 >
@@ -625,8 +678,7 @@ export default function Home() {
                         <PrimaryButton title="Yes, Keep It (Save)" onPress={() => setExistingContactModalVisible(false)} style={{ marginBottom: 12 }} />
                         <Pressable onPress={() => {
                             setExistingContactModalVisible(false);
-                            setOnboardingForm({ name: primaryContact?.name || "", phone: primaryContact?.phone || "", email: primaryContact?.email || "" });
-                            setOnboardingVisible(true);
+                            router.push("/(tabs)/contacts");
                         }} style={{ padding: 10 }}>
                             <Text style={{ color: colors.primary, textAlign: 'center', fontWeight: '800', fontSize: 15 }}>No, Edit Contact</Text>
                         </Pressable>

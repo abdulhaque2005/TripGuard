@@ -1,6 +1,7 @@
 import axios from "axios";
 
 export const BASE_DOMAIN = "https://tripguard-backend-ss6y.onrender.com";
+// export const BASE_DOMAIN = "http://192.168.1.67:5000";
 export const API_BASE_URL = `${BASE_DOMAIN}/api`;
 
 const api = axios.create({
