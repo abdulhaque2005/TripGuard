@@ -116,13 +116,9 @@ export default function Home() {
                 // Force onboarding if they literally have zero contacts
                 setOnboardingVisible(true);
             } else if (!shownWelcomeModalRef.current) {
-                // If they have contacts, ask them to confirm if it's their first time logging in
-                const hasShown = await AsyncStorage.getItem(storageKey);
-                if (!hasShown) {
-                    setPrimaryContact(contacts[0]);
-                    setExistingContactModalVisible(true);
-                    await AsyncStorage.setItem(storageKey, "true");
-                }
+                // Show every time they log in or launch the app fresh
+                setPrimaryContact(contacts[0]);
+                setExistingContactModalVisible(true);
                 shownWelcomeModalRef.current = true;
             }
 
