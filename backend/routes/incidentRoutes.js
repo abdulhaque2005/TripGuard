@@ -18,10 +18,14 @@ const storage = new CloudinaryStorage({
     cloudinary: cloudinary,
     params: async (req, file) => {
         let resourceType = 'auto';
-        if (file.mimetype.startsWith('video/')) {
+        if (file && file.mimetype) {
+            if (file.mimetype.startsWith('video/')) {
+                resourceType = 'video';
+            } else if (file.mimetype.startsWith('image/')) {
+                resourceType = 'image';
+            }
+        } else if (file && file.originalname && file.originalname.endsWith('.mp4')) {
             resourceType = 'video';
-        } else if (file.mimetype.startsWith('image/')) {
-            resourceType = 'image';
         }
         return {
             folder: 'tripguard_evidence',

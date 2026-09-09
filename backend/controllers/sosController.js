@@ -118,10 +118,13 @@ const sendSOS = async (req, res) => {
                 });
 
                 const mailAttachments = (incidentEvidence && Array.isArray(incidentEvidence))
-                    ? incidentEvidence.map((url, i) => ({
-                        filename: url.endsWith('.mp4') ? `Evidence_Video_${i + 1}.mp4` : `Evidence_Photo_${i + 1}.jpg`,
-                        path: url
-                    }))
+                    ? incidentEvidence.map((url, i) => {
+                        const isVideo = url.includes('/video/') || url.endsWith('.mp4') || url.endsWith('.mov');
+                        return {
+                            filename: isVideo ? `Evidence_Video_${i + 1}.mp4` : `Evidence_Photo_${i + 1}.jpg`,
+                            path: url
+                        };
+                    })
                     : [];
 
                 return transporter.sendMail({

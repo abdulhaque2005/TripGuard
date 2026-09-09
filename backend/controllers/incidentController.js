@@ -106,10 +106,13 @@ const uploadMedia = async (req, res) => {
 const uploadStandaloneMedia = async (req, res) => {
     try {
         if (!req.file) {
+            console.error("Cloudinary Error: No file parameter in request. Check Multer constraints.");
             return res.status(400).json({ message: "No file uploaded" });
         }
+        console.log("Success! Cloudinary stored file at:", req.file.path);
         res.json({ url: req.file.path });
     } catch (error) {
+        console.error("Cloudinary Raw Upload Error Stack:", error, error.message);
         res.status(500).json({ message: "Could not upload media" });
     }
 };

@@ -117,7 +117,7 @@ export default function Home() {
                 setOnboardingVisible(true);
             } else if (!shownWelcomeModalRef.current) {
                 // Show every time they log in or launch the app fresh
-                setPrimaryContact(contacts[0]);
+                setPrimaryContact(contacts);
                 setExistingContactModalVisible(true);
                 shownWelcomeModalRef.current = true;
             }
@@ -665,10 +665,16 @@ export default function Home() {
                             Is this still your primary trusted emergency contact?
                         </Text>
 
-                        <View style={{ backgroundColor: colors.card, padding: 18, borderRadius: 16, borderWidth: 1, borderColor: colors.border, marginBottom: 25, shadowColor: "#000", shadowOpacity: 0.1, shadowRadius: 10, elevation: 5 }}>
-                            <Text style={{ fontSize: 20, color: colors.text, fontWeight: '900', marginBottom: 4 }}>{primaryContact?.name}</Text>
-                            <Text style={{ color: colors.textSecondary, fontSize: 15, fontWeight: '500' }}>{primaryContact?.phone}</Text>
-                            {primaryContact?.email ? <Text style={{ color: colors.primary, fontSize: 13, marginTop: 4 }}>{primaryContact.email}</Text> : null}
+                        <View style={{ marginBottom: 25, maxHeight: 200 }}>
+                            <ScrollView showsVerticalScrollIndicator={false}>
+                                {(Array.isArray(primaryContact) ? primaryContact : [primaryContact]).map((contact, idx) => (
+                                    <View key={idx} style={{ backgroundColor: colors.card, padding: 18, borderRadius: 16, borderWidth: 1, borderColor: colors.border, marginBottom: 10, shadowColor: "#000", shadowOpacity: 0.1, shadowRadius: 10, elevation: 5 }}>
+                                        <Text style={{ fontSize: 20, color: colors.text, fontWeight: '900', marginBottom: 4 }}>{contact?.name}</Text>
+                                        <Text style={{ color: colors.textSecondary, fontSize: 15, fontWeight: '500' }}>{contact?.phone}</Text>
+                                        {contact?.email ? <Text style={{ color: colors.primary, fontSize: 13, marginTop: 4 }}>{contact.email}</Text> : null}
+                                    </View>
+                                ))}
+                            </ScrollView>
                         </View>
 
                         <PrimaryButton title="Yes, Keep It (Save)" onPress={() => setExistingContactModalVisible(false)} style={{ marginBottom: 12 }} />

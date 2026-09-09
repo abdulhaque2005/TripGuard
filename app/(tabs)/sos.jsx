@@ -74,15 +74,15 @@ export default function Emergency() {
                 if (photoFront?.uri) mediaList.push({ uri: photoFront.uri, type: "image/jpeg", name: "sos_front.jpg" });
             }
 
-            // Video capture - Back (Fast 3 seconds)
+            // Video capture - Back (Fast 2 seconds)
             setCamFacing("back");
             setCamMode("video");
-            await new Promise(r => setTimeout(r, 300));
+            await new Promise(r => setTimeout(r, 200));
             if (cameraRef.current && typeof cameraRef.current.recordAsync === "function") {
-                const vidPromise = cameraRef.current.recordAsync({ maxDuration: 3 }).catch(e => null);
+                const vidPromise = cameraRef.current.recordAsync({ maxDuration: 2 }).catch(e => null);
                 setTimeout(() => {
                     try { cameraRef.current?.stopRecording(); } catch (e) { }
-                }, 2800);
+                }, 1800);
 
                 const video = await vidPromise;
                 if (video?.uri) {
@@ -90,14 +90,14 @@ export default function Emergency() {
                 }
             }
 
-            // Video capture - Front (Fast 3 seconds)
+            // Video capture - Front (Fast 2 seconds)
             setCamFacing("front");
-            await new Promise(r => setTimeout(r, 300));
+            await new Promise(r => setTimeout(r, 200));
             if (cameraRef.current && typeof cameraRef.current.recordAsync === "function") {
-                const vidPromiseFront = cameraRef.current.recordAsync({ maxDuration: 3 }).catch(e => null);
+                const vidPromiseFront = cameraRef.current.recordAsync({ maxDuration: 2 }).catch(e => null);
                 setTimeout(() => {
                     try { cameraRef.current?.stopRecording(); } catch (e) { }
-                }, 2800);
+                }, 1800);
 
                 const videoFront = await vidPromiseFront;
                 if (videoFront?.uri) {
@@ -122,7 +122,7 @@ export default function Emergency() {
 
         const uploadPromises = files.map(file => {
             const formData = new FormData();
-            const filename = file.uri.split('/').pop() || "media.jpg";
+            const filename = file.name || (file.uri.split('/').pop() || "media.jpg");
             formData.append("media", {
                 uri: file.uri,
                 name: filename,
