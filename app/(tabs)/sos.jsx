@@ -60,29 +60,29 @@ export default function Emergency() {
             // Photo capture - Back
             setCamFacing("back");
             setCamMode("picture");
-            await new Promise(r => setTimeout(r, 600));
+            await new Promise(r => setTimeout(r, 200));
             if (cameraRef.current && typeof cameraRef.current.takePictureAsync === "function") {
-                const photo = await cameraRef.current.takePictureAsync({ quality: 0.4, skipProcessing: true }).catch(e => null);
+                const photo = await cameraRef.current.takePictureAsync({ quality: 0.3, skipProcessing: true }).catch(e => null);
                 if (photo?.uri) mediaList.push({ uri: photo.uri, type: "image/jpeg", name: "sos_back.jpg" });
             }
 
             // Photo capture - Front
             setCamFacing("front");
-            await new Promise(r => setTimeout(r, 800));
+            await new Promise(r => setTimeout(r, 300));
             if (cameraRef.current && typeof cameraRef.current.takePictureAsync === "function") {
-                const photoFront = await cameraRef.current.takePictureAsync({ quality: 0.4, skipProcessing: true }).catch(e => null);
+                const photoFront = await cameraRef.current.takePictureAsync({ quality: 0.3, skipProcessing: true }).catch(e => null);
                 if (photoFront?.uri) mediaList.push({ uri: photoFront.uri, type: "image/jpeg", name: "sos_front.jpg" });
             }
 
-            // Video capture - Back (5 seconds)
+            // Video capture - Back (Fast 3 seconds)
             setCamFacing("back");
             setCamMode("video");
-            await new Promise(r => setTimeout(r, 800));
+            await new Promise(r => setTimeout(r, 300));
             if (cameraRef.current && typeof cameraRef.current.recordAsync === "function") {
-                const vidPromise = cameraRef.current.recordAsync({ maxDuration: 5 }).catch(e => null);
+                const vidPromise = cameraRef.current.recordAsync({ maxDuration: 3 }).catch(e => null);
                 setTimeout(() => {
                     try { cameraRef.current?.stopRecording(); } catch (e) { }
-                }, 4500);
+                }, 2800);
 
                 const video = await vidPromise;
                 if (video?.uri) {
@@ -90,14 +90,14 @@ export default function Emergency() {
                 }
             }
 
-            // Video capture - Front (5 seconds)
+            // Video capture - Front (Fast 3 seconds)
             setCamFacing("front");
-            await new Promise(r => setTimeout(r, 800));
+            await new Promise(r => setTimeout(r, 300));
             if (cameraRef.current && typeof cameraRef.current.recordAsync === "function") {
-                const vidPromiseFront = cameraRef.current.recordAsync({ maxDuration: 5 }).catch(e => null);
+                const vidPromiseFront = cameraRef.current.recordAsync({ maxDuration: 3 }).catch(e => null);
                 setTimeout(() => {
                     try { cameraRef.current?.stopRecording(); } catch (e) { }
-                }, 4500);
+                }, 2800);
 
                 const videoFront = await vidPromiseFront;
                 if (videoFront?.uri) {
@@ -149,10 +149,14 @@ export default function Emergency() {
             });
         });
 
-        const results = await Promise.all(uploadPromises);
+        const results = await Promise.allSettled(uploadPromises);
         return results.map(res => {
-            const url = res?.url || res?.mediaUrl || res?.media;
-            return url ? `${BASE_DOMAIN}${url}` : null;
+            if (res.status === "fulfilled" && res.value) {
+                const url = res.value?.url || res.value?.mediaUrl || res.value?.media;
+                if (!url) return null;
+                return url.startsWith("http") ? url : `${BASE_DOMAIN}${url}`;
+            }
+            return null;
         }).filter(Boolean);
     };
 

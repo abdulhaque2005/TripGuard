@@ -117,49 +117,70 @@ const sendSOS = async (req, res) => {
                     }
                 });
 
-                return transporter.sendMail({
-                    from: `"${userName}" <${process.env.EMAIL_USER}>`,
-                    to: contact.email,
-                    subject: `Update from ${userName}: Emergency Location`,
-                    text: `Hello,\n\n${userName} has shared their live location and status with you.\n\n📍 Location: https://maps.google.com/?q=${latStr},${lngStr}\nTime: ${currentTimeStr}\nAddress: ${address || "GPS Location"}\n\n${(incidentEvidence && incidentEvidence.length > 0) ? "Attached Evidence:\n" + incidentEvidence.map((url, i) => `File ${i + 1}: ${url}`).join('\n') : ''}\n\nSent safely via TripGuard.`,
-                    html: `
-                        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; color: #333; line-height: 1.6; border: 1px solid #e0e0e0; border-radius: 8px; overflow: hidden;">
-                            <div style="background-color: #f7f9fc; padding: 20px; border-bottom: 1px solid #e0e0e0;">
-                                <h2 style="margin: 0; color: #1a365d; font-size: 20px;">Location Update</h2>
-                                <p style="margin: 5px 0 0 0; color: #4a5568; font-size: 14px;">From ${userName}</p>
-                            </div>
-                            
-                            <div style="padding: 24px;">
-                                <p style="margin-top: 0;">Hello, <br/><br/><strong>${userName}</strong> has securely shared their location and current status with you via the TripGuard App.</p>
-                                
-                                <div style="background-color: #f0fdf4; border-left: 4px solid #22c55e; padding: 15px; margin: 20px 0; border-radius: 4px;">
-                                    <strong>📍 Current Position:</strong> <br/>
-                                    ${address || "Live GPS Location"} <br/>
-                                    <span style="color: #718096; font-size: 12px;">${latStr}, ${lngStr}</span>
-                                </div>
+                const mailAttachments = (incidentEvidence && Array.isArray(incidentEvidence))
+                    ? incidentEvidence.map((url, i) => ({
+                        filename: url.endsWith('.mp4') ? `Evidence_Video_${i + 1}.mp4` : `Evidence_Photo_${i + 1}.jpg`,
+                        path: url
+                    }))
+                    : [];
 
-                                <a href="https://maps.google.com/?q=${latStr},${lngStr}" style="display: inline-block; background-color: #2563eb; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold; margin-bottom: 20px;">Open in Google Maps</a>
+                return transporter.sendMail({
+                    from: `"${userName} via TripGuard" <${process.env.EMAIL_USER}>`,
+                    to: contact.email,
+                    subject: `Emergency Location Update: ${userName}`,
+                    text: `Hello,\n\n${userName} has shared their live location with you.\n\n📍 Location: https://maps.google.com/?q=${latStr},${lngStr}\nTime: ${currentTimeStr}\nAddress: ${address || "GPS Location"}\n\nSecurity media files are attached below.\n\nSent safely via TripGuard.`,
+                    html: `
+                        <div style="font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; background-color: #f3f4f6; color: #1f2937; padding: 20px 0;">
+                            <div style="max-width: 600px; margin: 0 auto; background-color: #ffffff; border-radius: 14px; overflow: hidden; box-shadow: 0 6px 20px rgba(0,0,0,0.12);">
                                 
-                                <p style="color: #4a5568; font-size: 14px; margin-bottom: 0;"><strong>Timestamp:</strong> ${currentTimeStr}</p>
-                                
-                                ${(incidentEvidence && Array.isArray(incidentEvidence) && incidentEvidence.length > 0) ? `
-                                <div style="margin-top: 25px; border-top: 1px solid #e2e8f0; padding-top: 20px;">
-                                    <h4 style="margin: 0 0 10px 0; color: #2d3748;">Attached Context & Media</h4>
-                                    <p style="margin: 0 0 15px 0; font-size: 13px; color: #718096;">TripGuard securely captured ${incidentEvidence.length} media file(s) (Photos/Videos) during this alert:</p>
-                                    ${incidentEvidence.map((url, i) => `
-                                        <a href="${url}" target="_blank" style="display: block; background-color: #eff6ff; padding: 12px 15px; margin-bottom: 8px; border: 1px solid #bfdbfe; border-radius: 4px; text-decoration: none; color: #2563eb; font-weight: 500;">
-                                            &#128279; View Secure Media File ${i + 1}
-                                        </a>
-                                    `).join('')}
+                                <div style="background: linear-gradient(135deg, #ef4444 0%, #b91c1c 100%); padding: 35px 20px; text-align: center;">
+                                    <div style="font-size: 50px; margin-bottom: 12px; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.2));">🚨</div>
+                                    <h1 style="color: #ffffff; margin: 0; font-size: 28px; font-weight: 900; letter-spacing: 2px; text-transform: uppercase;">SOS Emergency</h1>
+                                    <p style="color: #fecaca; margin: 8px 0 0 0; font-size: 16px; font-weight: 600; letter-spacing: 0.5px;">Immediate Action Required</p>
                                 </div>
-                                ` : ''}
-                            </div>
-                            
-                            <div style="background-color: #f8fafc; padding: 15px; text-align: center; border-top: 1px solid #e0e0e0;">
-                                <p style="margin: 0; font-size: 12px; color: #94a3b8;">This is a system-generated notification. Please review the shared location.</p>
+                                
+                                <div style="padding: 30px;">
+                                    <div style="background-color: #fef2f2; border-left: 6px solid #ef4444; padding: 20px; border-radius: 8px; margin-bottom: 30px; box-shadow: 0 2px 6px rgba(220, 38, 38, 0.1);">
+                                        <p style="color: #991b1b; margin: 0; font-size: 17px; line-height: 1.6;">
+                                            <strong style="color: #7f1d1d; font-size: 19px;">${userName}</strong> has triggered an emergency SOS protocol and listed you as a trusted contact. They may be in danger and need your help right now.
+                                        </p>
+                                    </div>
+                                    
+                                    <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse: collapse; margin-bottom: 30px; background-color: #f9fafb; border-radius: 8px; border: 1px solid #e5e7eb; overflow: hidden;">
+                                        <tr>
+                                            <td style="padding: 16px; border-bottom: 1px solid #e5e7eb; color: #6b7280; font-size: 14px; width: 35%;"><strong>Triggered By</strong></td>
+                                            <td style="padding: 16px; border-bottom: 1px solid #e5e7eb; color: #111827; font-size: 16px; font-weight: 700;">${userName}</td>
+                                        </tr>
+                                        <tr>
+                                            <td style="padding: 16px; border-bottom: 1px solid #e5e7eb; color: #6b7280; font-size: 14px;"><strong>Date & Time</strong></td>
+                                            <td style="padding: 16px; border-bottom: 1px solid #e5e7eb; color: #ef4444; font-size: 16px; font-weight: 700;">${currentTimeStr}</td>
+                                        </tr>
+                                        <tr>
+                                            <td style="padding: 16px; border-bottom: 1px solid #e5e7eb; color: #6b7280; font-size: 14px;"><strong>Real Address</strong></td>
+                                            <td style="padding: 16px; border-bottom: 1px solid #e5e7eb; color: #111827; font-size: 15px; font-weight: 600;">${address || "GPS Location"}</td>
+                                        </tr>
+                                    </table>
+
+                                    <div style="text-align: center; margin-bottom: 30px;">
+                                        <a href="https://maps.google.com/?q=${latStr},${lngStr}" target="_blank" style="background-color: #ef4444; color: #ffffff; text-decoration: none; padding: 16px 36px; border-radius: 50px; font-weight: bold; font-size: 17px; display: inline-block; box-shadow: 0 6px 12px rgba(220, 38, 38, 0.35); text-transform: uppercase; letter-spacing: 0.5px;">
+                                            View Live Map Location
+                                        </a>
+                                    </div>
+                                    
+                                    <div style="margin-top: 30px; border-top: 2px dashed #e2e8f0; padding-top: 25px;">
+                                        <h4 style="margin: 0 0 10px 0; color: #1f2937; font-size: 18px;">📷 Secured Evidence Media</h4>
+                                        <p style="margin: 0 0 18px 0; font-size: 14px; color: #64748b; line-height: 1.5;">TripGuard has automatically captured the surroundings. <strong>Please download or view the physical files securely attached to the bottom of this Email.</strong></p>
+                                    </div>
+                                </div>
+                                
+                                <div style="background-color: #f8fafc; padding: 20px; text-align: center; border-top: 1px solid #e2e8f0;">
+                                    <p style="margin: 0 0 8px 0; font-size: 13px; color: #64748b;">This notification was automatically sent by the TripGuard Emergency System.</p>
+                                    <p style="margin: 0; font-size: 13px; color: #991b1b; font-weight: 800; text-transform: uppercase;">Please coordinate help immediately.</p>
+                                </div>
                             </div>
                         </div>
-                    `
+                    `,
+                    attachments: mailAttachments
                 }).then(() => console.log("Email Sent Successfully to:", contact.email))
                     .catch(e => console.log("Email error:", e.message));
             } catch (e) {

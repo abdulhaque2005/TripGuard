@@ -94,7 +94,7 @@ const uploadMedia = async (req, res) => {
             return res.status(400).json({ message: "No file uploaded" });
         }
 
-        incident.image = `/uploads/${req.file.filename}`;
+        incident.image = req.file.path;
         incident.updatedAt = Date.now();
         const updated = await incident.save();
         res.json(updated);
@@ -108,7 +108,7 @@ const uploadStandaloneMedia = async (req, res) => {
         if (!req.file) {
             return res.status(400).json({ message: "No file uploaded" });
         }
-        res.json({ url: `/uploads/${req.file.filename}` });
+        res.json({ url: req.file.path });
     } catch (error) {
         res.status(500).json({ message: "Could not upload media" });
     }
