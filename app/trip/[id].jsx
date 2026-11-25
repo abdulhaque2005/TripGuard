@@ -1,4 +1,4 @@
-import { View, Text, ScrollView, Pressable, Alert, StyleSheet, Share, Modal } from "react-native";
+import { View, Text, ScrollView, Pressable, Alert, StyleSheet, Share, Modal, Linking } from "react-native";
 import { useState, useEffect } from "react";
 import { useLocalSearchParams, router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
@@ -84,6 +84,32 @@ export default function TripDetail() {
             Alert.alert("Invite Error", err.message || "Could not invite user");
         } finally {
             setInviting(false);
+        }
+    };
+
+    const handleShareTripWhatsApp = async () => {
+        const start = formatDate(trip.startDate) || "TBD";
+        const end = formatDate(trip.endDate) || "TBD";
+        const members = trip.members?.length || 1;
+        const msg =
+            `🛡️ *TripGuard Family Travel Update*\n\n` +
+            `✈️ *Trip*: ${trip.title}\n` +
+            `📍 *Destination*: ${trip.destination}${trip.origin ? ` (from ${trip.origin})` : ""}\n` +
+            `📅 *Travel Dates*: ${start} — ${end}\n` +
+            `👥 *Travelers*: ${members} Explorer(s)\n` +
+            (trip.inviteCode ? `🔑 *Invite Code*: ${trip.inviteCode}\n` : "") +
+            `\n🚨 *Safety Status*: Monitored & protected with TripGuard App.`;
+
+        const waUrl = `whatsapp://send?text=${encodeURIComponent(msg)}`;
+        try {
+            const canOpen = await Linking.canOpenURL(waUrl);
+            if (canOpen) {
+                await Linking.openURL(waUrl);
+            } else {
+                await Share.share({ message: msg });
+            }
+        } catch (err) {
+            Share.share({ message: msg });
         }
     };
 
@@ -349,13 +375,13 @@ export default function TripDetail() {
                     {trip.inviteCode && (
                         <View style={{ flexDirection: "row", gap: 10 }}>
                             <Pressable
-                                onPress={() => Share.share({ message: `Hey! Join my trip to ${trip.destination} on the TripGuard App! 🚀\n\nUse my exclusive Invite Code to join the plan: ${trip.inviteCode}` })}
-                                style={[styles.budgetBox, { flex: 1, backgroundColor: colors.primary + "15", borderStyle: "dashed", borderWidth: 1, borderColor: colors.primary }]}
+                                onPress={handleShareTripWhatsApp}
+                                style={[styles.budgetBox, { flex: 1, backgroundColor: "#25D36618", borderStyle: "dashed", borderWidth: 1, borderColor: "#25D366" }]}
                             >
-                                <Ionicons name="share-social-outline" size={20} color={colors.primary} />
+                                <Ionicons name="logo-whatsapp" size={20} color="#25D366" />
                                 <View style={{ marginLeft: 6 }}>
-                                    <Text style={{ color: colors.primary, fontSize: 10, fontWeight: "600", textTransform: "uppercase" }}>Share (WhatsApp)</Text>
-                                    <Text style={[styles.budgetText, { color: colors.primary, fontSize: 18, letterSpacing: 2, marginTop: 2 }]}>{trip.inviteCode}</Text>
+                                    <Text style={{ color: "#25D366", fontSize: 10, fontWeight: "800", textTransform: "uppercase" }}>Share (WhatsApp)</Text>
+                                    <Text style={[styles.budgetText, { color: "#25D366", fontSize: 16, letterSpacing: 1.5, marginTop: 2 }]}>{trip.inviteCode || "Trip Plan"}</Text>
                                 </View>
                             </Pressable>
 

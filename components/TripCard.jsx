@@ -1,4 +1,4 @@
-import { View, Text, Pressable, StyleSheet, Image } from "react-native";
+import { View, Text, Pressable, StyleSheet, Image, Linking, Share } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "../context/ThemeContext";
 import { router } from "expo-router";
@@ -12,6 +12,33 @@ export default function TripCard({ trip, onInvite }) {
         if (!dateStr) return "";
         const d = new Date(dateStr);
         return d.toLocaleDateString("en-US", { day: "numeric", month: "short" });
+    };
+
+    const handleShareFamily = async (e) => {
+        e.stopPropagation();
+        const start = formatDate(trip.startDate) || "TBD";
+        const end = formatDate(trip.endDate) || "TBD";
+        const memberCount = trip.memberDetails?.length || 1;
+        const msg =
+            `🛡️ *TripGuard Family Travel Update*\n\n` +
+            `✈️ *Trip*: ${trip.title}\n` +
+            `📍 *Destination*: ${trip.destination}${trip.origin ? ` (from ${trip.origin})` : ""}\n` +
+            `📅 *Travel Dates*: ${start} — ${end}\n` +
+            `👥 *Travelers*: ${memberCount} Explorer(s)\n` +
+            (trip.inviteCode ? `🔑 *Invite Code*: ${trip.inviteCode}\n` : "") +
+            `\n🚨 *Safety Status*: Protected & tracked with TripGuard Live Safety.`;
+
+        const waUrl = `whatsapp://send?text=${encodeURIComponent(msg)}`;
+        try {
+            const canOpen = await Linking.canOpenURL(waUrl);
+            if (canOpen) {
+                await Linking.openURL(waUrl);
+            } else {
+                await Share.share({ message: msg });
+            }
+        } catch (err) {
+            Share.share({ message: msg });
+        }
     };
 
     return (
@@ -104,21 +131,41 @@ export default function TripCard({ trip, onInvite }) {
                     </Text>
                 </View>
 
-                {trip.budget > 0 && (
-                    <View style={styles.footerItem}>
-                        <Ionicons name="wallet-outline" size={14} color="#2eaa65" />
-                        <Text style={[styles.footerText, { color: "#2eaa65", fontWeight: "600" }]}>
-                            ₹{trip.budget}
-                        </Text>
-                    </View>
-                )}
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                    {trip.budget > 0 && (
+                        <View style={[styles.footerItem, { marginRight: 4 }]}>
+                            <Ionicons name="wallet-outline" size={14} color="#2eaa65" />
+                            <Text style={[styles.footerText, { color: "#2eaa65", fontWeight: "700" }]}>
+                                ₹{trip.budget}
+                            </Text>
+                        </View>
+                    )}
 
-                {onInvite && (
-                    <Pressable onPress={(e) => { e.stopPropagation(); onInvite(trip); }} style={{ flexDirection: "row", alignItems: "center", backgroundColor: colors.primary + "15", paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8 }}>
-                        <Ionicons name="person-add" size={14} color={colors.primary} />
-                        <Text style={{ fontSize: 12, fontWeight: "700", color: colors.primary, marginLeft: 4 }}>Invite</Text>
+                    <Pressable
+                        onPress={handleShareFamily}
+                        style={({ pressed }) => [
+                            {
+                                flexDirection: "row",
+                                alignItems: "center",
+                                backgroundColor: "#25D36618",
+                                paddingHorizontal: 10,
+                                paddingVertical: 6,
+                                borderRadius: 8,
+                            },
+                            pressed && { opacity: 0.7 }
+                        ]}
+                    >
+                        <Ionicons name="logo-whatsapp" size={14} color="#25D366" />
+                        <Text style={{ fontSize: 12, fontWeight: "700", color: "#25D366", marginLeft: 4 }}>Family</Text>
                     </Pressable>
-                )}
+
+                    {onInvite && (
+                        <Pressable onPress={(e) => { e.stopPropagation(); onInvite(trip); }} style={({ pressed }) => [{ flexDirection: "row", alignItems: "center", backgroundColor: colors.primary + "15", paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 }, pressed && { opacity: 0.7 }]}>
+                            <Ionicons name="person-add" size={14} color={colors.primary} />
+                            <Text style={{ fontSize: 12, fontWeight: "700", color: colors.primary, marginLeft: 4 }}>Invite</Text>
+                        </Pressable>
+                    )}
+                </View>
             </View>
         </Pressable>
     );

@@ -102,8 +102,16 @@ export default function Documents() {
 
     const handleViewDocument = async (uri, mimeType) => {
         try {
+            let localUri = uri;
+            if (uri.startsWith("http")) {
+                const filename = uri.split("/").pop().split("?")[0] || "document.pdf";
+                const cacheTarget = `${FileSystem.cacheDirectory}${filename}`;
+                const downloaded = await FileSystem.downloadAsync(uri, cacheTarget);
+                localUri = downloaded.uri;
+            }
+
             if (Platform.OS === 'android') {
-                const contentUri = await FileSystem.getContentUriAsync(uri);
+                const contentUri = await FileSystem.getContentUriAsync(localUri);
                 await IntentLauncher.startActivityAsync('android.intent.action.VIEW', {
                     data: contentUri,
                     flags: 1,
@@ -112,14 +120,14 @@ export default function Documents() {
             } else {
                 const isAvailable = await Sharing.isAvailableAsync();
                 if (isAvailable) {
-                    await Sharing.shareAsync(uri);
+                    await Sharing.shareAsync(localUri);
                 } else {
                     Alert.alert("Error", "View functionality is not supported on this device.");
                 }
             }
         } catch (error) {
             console.error("Error viewing document:", error);
-            Alert.alert("Error", "Could not open the document directly. Ensure you have a viewer app installed for this file type.");
+            Alert.alert("Error", "Could not open document directly. Ensure a PDF/image viewer is installed.");
         }
     };
 
