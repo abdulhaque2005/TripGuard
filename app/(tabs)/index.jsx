@@ -1,4 +1,4 @@
-import { View, Text, ScrollView, Pressable, FlatList, StyleSheet, ImageBackground, Image, Modal, Alert, KeyboardAvoidingView, Platform, Animated, Dimensions } from "react-native";
+import { View, Text, ScrollView, Pressable, FlatList, StyleSheet, Image, Modal, Alert, KeyboardAvoidingView, Platform, Animated, Dimensions } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { router, useFocusEffect } from "expo-router";
@@ -75,29 +75,7 @@ export default function Home() {
 
     useFocusEffect(
         useCallback(() => {
-            const fetchDbProfile = async () => {
-                try {
-                    const profileData = await getRequest("/auth/profile");
-                    if (profileData && profileData.avatar) {
-                        const fullUri = profileData.avatar.startsWith("http") ? profileData.avatar : `${BASE_DOMAIN}${profileData.avatar}`;
-                        setAvatarUri(fullUri);
-                    } else if (user) {
-                        const key = `user_avatar_${user.email || user._id}`;
-                        AsyncStorage.getItem(key).then(savedUri => {
-                            if (savedUri) setAvatarUri(savedUri);
-                        });
-                    }
-                } catch (e) {
-                    // fallback to clerk/local
-                    if (user) {
-                        const key = `user_avatar_${user.email || user._id}`;
-                        AsyncStorage.getItem(key).then(savedUri => {
-                            if (savedUri) setAvatarUri(savedUri);
-                        });
-                    }
-                }
-            };
-            fetchDbProfile();
+            // Avatars are exclusively managed and cached directly via Clerk's seamless integration natively passed inside the user context object. No volatile Express-DB overrides needed.
         }, [user])
     );
 
@@ -232,11 +210,12 @@ export default function Home() {
         <SafeAreaView style={[styles.safe, { backgroundColor: colors.bg }]}>
             <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
                 <View style={[styles.heroHeader, { backgroundColor: colors.bg }]}>
-                    <ImageBackground
-                        source={{ uri: "https://images.unsplash.com/photo-1542224566-6e85f2e6772f?q=80&w=2000&auto=format&fit=crop" }}
-                        style={styles.heroBackground}
-                        imageStyle={{ opacity: isDark ? 0.08 : 1, borderBottomLeftRadius: 35, borderBottomRightRadius: 35 }}
-                    >
+                    <View style={styles.heroBackground}>
+                        <Image
+                            source={{ uri: "https://images.unsplash.com/photo-1542224566-6e85f2e6772f?q=80&w=2000&auto=format&fit=crop" }}
+                            style={[StyleSheet.absoluteFill, { opacity: isDark ? 0.08 : 1, borderBottomLeftRadius: 35, borderBottomRightRadius: 35 }]}
+                            resizeMode="cover"
+                        />
                         <View style={[StyleSheet.absoluteFill, { backgroundColor: isDark ? "transparent" : "rgba(255,255,255,0.75)", borderBottomLeftRadius: 35, borderBottomRightRadius: 35 }]} />
                         <SafeAreaView>
                             <View style={styles.headerTop}>
@@ -274,7 +253,7 @@ export default function Home() {
                                 </View>
                             </Pressable>
                         </SafeAreaView>
-                    </ImageBackground>
+                    </View>
                 </View>
 
                 <View style={{ marginTop: -15, marginBottom: 20 }}>

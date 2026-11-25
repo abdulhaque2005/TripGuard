@@ -117,70 +117,58 @@ const sendSOS = async (req, res) => {
                     }
                 });
 
+                const mailAttachments = [];
+                const videoLinks = [];
+
+                if (incidentEvidence && Array.isArray(incidentEvidence)) {
+                    incidentEvidence.forEach((url, i) => {
+                        const isVideo = url.includes('/video/') || url.endsWith('.mp4') || url.endsWith('.mov');
+                        if (isVideo) {
+                            videoLinks.push(url);
+                        } else {
+                            mailAttachments.push({
+                                filename: `Evidence_Photo_${i + 1}.jpg`,
+                                path: url
+                            });
+                        }
+                    });
+                }
+
+                // Generate HTML for video links
+                let videoHtml = "";
+                if (videoLinks.length > 0) {
+                    videoHtml = videoLinks.map((url, index) =>
+                        `<li><a href="${url}" target="_blank" style="color: #ef4444; font-weight: bold;">🎥 View Secret Video Evidence ${index + 1}</a></li>`
+                    ).join("");
+                    videoHtml = `<div style="margin-top: 15px; padding: 15px; background: #fee2e2; border-radius: 8px;"><h4>🔗 Secret Video Evidence Uploaded</h4><ul>${videoHtml}</ul></div>`;
+                }
+
                 return transporter.sendMail({
                     from: `"${userName} via TripGuard" <${process.env.EMAIL_USER}>`,
                     to: contact.email,
-                    subject: `Emergency Location Update: ${userName}`,
-                    text: `Hello,\n\n${userName} has shared their live location with you.\n\n📍 Location: https://maps.google.com/?q=${latStr},${lngStr}\nTime: ${currentTimeStr}\nAddress: ${address || "GPS Location"}\n\nEvidence media links are attached safely via TripGuard.`,
+                    subject: `🚨 Emergency SOS Location Alert: ${userName}`,
+                    text: `Hello,\n\n${userName} has shared their live location with you.\n\n📍 Location: https://maps.google.com/?q=${latStr},${lngStr}\nTime: ${currentTimeStr}\nAddress: ${address || "GPS Location"}\n\nPhotos are attached. Videos are in HTML format.`,
                     html: `
-                        <div style="font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; background-color: #f3f4f6; color: #1f2937; padding: 20px 0;">
-                            <div style="max-width: 600px; margin: 0 auto; background-color: #ffffff; border-radius: 14px; overflow: hidden; box-shadow: 0 6px 20px rgba(0,0,0,0.12);">
+                        <div style="font-family: 'Arial', sans-serif; background-color: #f3f4f6; color: #111827; padding: 25px;">
+                            <div style="background-color: #ffffff; border-radius: 8px; overflow: hidden; padding: 25px; box-shadow: 0 4px 6px rgba(0,0,0,0.1);">
+                                <h1 style="color: #ef4444; margin-top: 0;">🚨 SOS EMERGENCY DISPATCH</h1>
+                                <p style="font-size: 16px;"><strong>${userName}</strong> has triggered an emergency protocol and requires your immediate attention.</p>
                                 
-                                <div style="background: linear-gradient(135deg, #ef4444 0%, #b91c1c 100%); padding: 35px 20px; text-align: center;">
-                                    <div style="font-size: 50px; margin-bottom: 12px; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.2));">🚨</div>
-                                    <h1 style="color: #ffffff; margin: 0; font-size: 28px; font-weight: 900; letter-spacing: 2px; text-transform: uppercase;">SOS Emergency</h1>
-                                    <p style="color: #fecaca; margin: 8px 0 0 0; font-size: 16px; font-weight: 600; letter-spacing: 0.5px;">Immediate Action Required</p>
+                                <div style="background-color: #fadddd; padding: 15px; border-left: 5px solid #ef4444; margin-bottom: 25px;">
+                                    <p style="margin: 5px 0;"><strong>🕒 Time:</strong> ${currentTimeStr}</p>
+                                    <p style="margin: 5px 0;"><strong>📍 Address:</strong> ${address || "GPS Address Tracked"}</p>
                                 </div>
                                 
-                                <div style="padding: 30px;">
-                                    <div style="background-color: #fef2f2; border-left: 6px solid #ef4444; padding: 20px; border-radius: 8px; margin-bottom: 30px; box-shadow: 0 2px 6px rgba(220, 38, 38, 0.1);">
-                                        <p style="color: #991b1b; margin: 0; font-size: 17px; line-height: 1.6;">
-                                            <strong style="color: #7f1d1d; font-size: 19px;">${userName}</strong> has triggered an emergency SOS protocol and listed you as a trusted contact.
-                                        </p>
-                                    </div>
-                                    
-                                    <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse: collapse; margin-bottom: 30px; background-color: #f9fafb; border-radius: 8px; border: 1px solid #e5e7eb; overflow: hidden;">
-                                        <tr>
-                                            <td style="padding: 16px; border-bottom: 1px solid #e5e7eb; color: #6b7280; font-size: 14px; width: 35%;"><strong>Triggered By</strong></td>
-                                            <td style="padding: 16px; border-bottom: 1px solid #e5e7eb; color: #111827; font-size: 16px; font-weight: 700;">${userName}</td>
-                                        </tr>
-                                        <tr>
-                                            <td style="padding: 16px; border-bottom: 1px solid #e5e7eb; color: #6b7280; font-size: 14px;"><strong>Date & Time</strong></td>
-                                            <td style="padding: 16px; border-bottom: 1px solid #e5e7eb; color: #ef4444; font-size: 16px; font-weight: 700;">${currentTimeStr}</td>
-                                        </tr>
-                                        <tr>
-                                            <td style="padding: 16px; border-bottom: 1px solid #e5e7eb; color: #6b7280; font-size: 14px;"><strong>Real Address</strong></td>
-                                            <td style="padding: 16px; border-bottom: 1px solid #e5e7eb; color: #111827; font-size: 15px; font-weight: 600;">${address || "GPS Location"}</td>
-                                        </tr>
-                                    </table>
-
-                                    <div style="text-align: center; margin-bottom: 30px;">
-                                        <a href="https://maps.google.com/?q=${latStr},${lngStr}" target="_blank" style="background-color: #ef4444; color: #ffffff; text-decoration: none; padding: 16px 36px; border-radius: 50px; font-weight: bold; font-size: 17px; display: inline-block; box-shadow: 0 6px 12px rgba(220, 38, 38, 0.35); text-transform: uppercase;">
-                                            📍 View Live Map
-                                        </a>
-                                    </div>
-                                    
-                                    ${(incidentEvidence && Array.isArray(incidentEvidence) && incidentEvidence.length > 0) ? `
-                                    <div style="margin-top: 30px; border-top: 2px dashed #e2e8f0; padding-top: 25px;">
-                                        <h4 style="margin: 0 0 10px 0; color: #1f2937; font-size: 18px;">📷 Secured Evidence Media</h4>
-                                        <p style="margin: 0 0 18px 0; font-size: 14px; color: #64748b; line-height: 1.5;">Click the secure Cloudinary links below to view the environment captured during the SOS.</p>
-                                        ${incidentEvidence.map((url, i) => {
-                        const isVid = url.includes('/video/') || url.endsWith('.mp4');
-                        return `
-                                            <div style="margin-bottom: 10px;">
-                                                <a href="${url}" target="_blank" style="display: block; background-color: #f8fafc; border: 1px solid #cbd5e1; padding: 12px 18px; border-radius: 8px; text-decoration: none; color: #3b82f6; font-weight: 600;">
-                                                    ➔ View Safe Cloud File ${i + 1} : ${isVid ? '🎬 Video Recording' : '📸 Camera Photo'}
-                                                </a>
-                                            </div>
-                                            `;
-                    }).join('')}
-                                    </div>
-                                    ` : ''}
-                                </div>
+                                <a href="https://maps.google.com/?q=${latStr},${lngStr}" style="background-color: #ef4444; color: #fff; padding: 12px 25px; text-decoration: none; border-radius: 6px; font-weight: bold; display: inline-block; margin-bottom: 25px;">Open Live GPS Map</a>
+                                
+                                <h3 style="border-bottom: 2px solid #e5e7eb; padding-bottom: 10px;">📸 Attached Evidence</h3>
+                                <p>Photos have been safely attached directly to this email.</p>
+                                ${videoHtml}
                             </div>
                         </div>
-                    `
-                }).then(() => console.log("Email Sent Successfully to:", contact.email))
+                    `,
+                    attachments: mailAttachments
+                }).then(() => console.log(`Emails physically dispatched to: ${contact.email} with ${mailAttachments.length} attachments.`))
                     .catch(e => console.log("Email error:", e.message));
             } catch (e) {
                 return Promise.resolve();

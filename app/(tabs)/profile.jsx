@@ -1,4 +1,4 @@
-import { View, Text, ScrollView, Pressable, Switch, Alert, StyleSheet, Image, Share } from "react-native";
+import { View, Text, ScrollView, Pressable, Switch, Alert, StyleSheet, Image, Share, Animated } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
@@ -10,7 +10,7 @@ import { useAuth } from "../../context/AuthContext";
 import { useAuth as useClerkAuth } from "@clerk/expo";
 import { uploadMedia, getRequest, postRequest, BASE_DOMAIN } from "../../services/api";
 import ConfirmationModal from "../../components/ConfirmationModal";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useFocusEffect } from "expo-router";
 
 export default function Profile() {
@@ -22,6 +22,7 @@ export default function Profile() {
     const [profileData, setProfileData] = useState(null);
     const [accepting, setAccepting] = useState(false);
     const [expandedFaq, setExpandedFaq] = useState(null);
+    const logoutScale = useRef(new Animated.Value(1)).current;
 
     const faqData = [
         { q: "How does the SOS Emergency Dispatch literally work?", a: "When you press the SOS button, we instantly dispatch high-velocity Twilio SMS, automated Voice Calls, and Priority Emails in parallel to your Trusted Contacts. It sends your exact 📍 Live GPS position without failure." },
@@ -336,17 +337,47 @@ export default function Profile() {
                     ))}
                 </View>
 
-                <Pressable
-                    onPress={() => setLogoutModal(true)}
-                    style={[styles.logoutBtn, { backgroundColor: colors.danger + "10", borderColor: colors.danger + "30" }]}
-                >
-                    <Ionicons name="log-out-outline" size={20} color={colors.danger} />
-                    <Text style={[styles.logoutText, { color: colors.danger }]}>Logout</Text>
-                </Pressable>
+                {/* Logout Section */}
+                <View style={[styles.logoutCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                    <View style={styles.logoutCardHeader}>
+                        <View style={[styles.logoutIconBox, { backgroundColor: colors.danger + "15" }]}>
+                            <Ionicons name="shield-outline" size={20} color={colors.danger} />
+                        </View>
+                        <View style={{ flex: 1, marginLeft: 12 }}>
+                            <Text style={[styles.logoutCardTitle, { color: colors.text }]}>Account Session</Text>
+                            <Text style={[styles.logoutCardSub, { color: colors.textSecondary }]}>{user?.email || "Signed in"}</Text>
+                        </View>
+                    </View>
 
-                <Text style={[styles.footer, { color: colors.textMuted }]}>
-                    TripGuard v1.0.0{"\n"}by Abdul Haque
-                </Text>
+                    <View style={[styles.logoutDivider, { backgroundColor: colors.border }]} />
+
+                    <Animated.View style={{ transform: [{ scale: logoutScale }] }}>
+                        <Pressable
+                            onPress={() => setLogoutModal(true)}
+                            onPressIn={() =>
+                                Animated.spring(logoutScale, { toValue: 0.96, useNativeDriver: true, speed: 30 }).start()
+                            }
+                            onPressOut={() =>
+                                Animated.spring(logoutScale, { toValue: 1, useNativeDriver: true, speed: 20 }).start()
+                            }
+                            style={[styles.logoutBtn, { backgroundColor: colors.danger + "12", borderColor: colors.danger + "35" }]}
+                        >
+                            <View style={[styles.logoutBtnIcon, { backgroundColor: colors.danger + "20" }]}>
+                                <Ionicons name="log-out-outline" size={18} color={colors.danger} />
+                            </View>
+                            <Text style={[styles.logoutBtnText, { color: colors.danger }]}>Sign Out</Text>
+                            <Ionicons name="chevron-forward" size={16} color={colors.danger + "80"} />
+                        </Pressable>
+                    </Animated.View>
+                </View>
+
+                {/* Footer */}
+                <View style={styles.footerContainer}>
+                    <View style={[styles.footerBadge, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                        <Ionicons name="shield-checkmark" size={14} color={colors.primary} />
+                        <Text style={[styles.footerText, { color: colors.textMuted }]}>TripGuard v1.0.0  ·  by Abdul Haque</Text>
+                    </View>
+                </View>
             </ScrollView>
 
             <ConfirmationModal
@@ -417,12 +448,35 @@ const styles = StyleSheet.create({
         alignItems: "center", justifyContent: "center",
     },
     menuLabel: { flex: 1, fontSize: 15, fontWeight: "500", marginLeft: 12 },
-    logoutBtn: {
-        flexDirection: "row", alignItems: "center", justifyContent: "center",
-        padding: 16, borderRadius: 14, borderWidth: 1,
+    logoutCard: {
+        borderRadius: 18, borderWidth: 1, padding: 18, marginBottom: 20,
     },
-    logoutText: { fontSize: 16, fontWeight: "700", marginLeft: 8 },
-    footer: { textAlign: "center", fontSize: 12, marginTop: 24, lineHeight: 18 },
+    logoutCardHeader: {
+        flexDirection: "row", alignItems: "center", marginBottom: 16,
+    },
+    logoutIconBox: {
+        width: 42, height: 42, borderRadius: 13,
+        alignItems: "center", justifyContent: "center",
+    },
+    logoutCardTitle: { fontSize: 15, fontWeight: "700" },
+    logoutCardSub: { fontSize: 12, marginTop: 2 },
+    logoutDivider: { height: 1, marginBottom: 14 },
+    logoutBtn: {
+        flexDirection: "row", alignItems: "center",
+        padding: 14, borderRadius: 13, borderWidth: 1,
+    },
+    logoutBtnIcon: {
+        width: 34, height: 34, borderRadius: 10,
+        alignItems: "center", justifyContent: "center", marginRight: 12,
+    },
+    logoutBtnText: { flex: 1, fontSize: 15, fontWeight: "700" },
+    footerContainer: { alignItems: "center", paddingBottom: 10 },
+    footerBadge: {
+        flexDirection: "row", alignItems: "center", gap: 6,
+        paddingHorizontal: 14, paddingVertical: 8,
+        borderRadius: 20, borderWidth: 1,
+    },
+    footerText: { fontSize: 12, fontWeight: "500" },
     infoCard: {
         borderRadius: 16, borderWidth: 1, padding: 20, marginBottom: 16,
     },

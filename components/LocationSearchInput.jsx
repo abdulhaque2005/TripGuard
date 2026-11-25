@@ -101,7 +101,6 @@ export default function LocationSearchInput({ label, value, onSelect, onSelectFu
             }));
 
             if (formatted.length === 0) {
-                // Try Photon fuzzy fallback
                 try {
                     const pRes = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(text)}&limit=6`);
                     const pData = await pRes.json();
@@ -145,11 +144,9 @@ export default function LocationSearchInput({ label, value, onSelect, onSelectFu
     };
 
     const handleSelectResult = (item) => {
-        let nameParts = [item.name];
-        if (item.city && item.city !== item.name) nameParts.push(item.city);
-        if (item.state && !nameParts.includes(item.state)) nameParts.push(item.state);
-
-        const displayName = nameParts.join(", ");
+        // item.name is already "City, State, Country" (first 3 parts of display_name)
+        // Use it directly — do NOT append city/state again to avoid repetition
+        const displayName = item.name.trim();
 
         setQuery(displayName);
         Keyboard.dismiss();

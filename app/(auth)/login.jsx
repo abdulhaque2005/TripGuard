@@ -1,4 +1,4 @@
-import { View, Text, Pressable, Alert, StyleSheet, ImageBackground, KeyboardAvoidingView, Platform, Dimensions, ScrollView } from "react-native";
+import { View, Text, Pressable, Alert, StyleSheet, Image, KeyboardAvoidingView, Platform, Dimensions, ScrollView } from "react-native";
 import { useState, useCallback, useEffect } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router, Link } from "expo-router";
@@ -202,10 +202,12 @@ export default function Login() {
             style={{ flex: 1, backgroundColor: colors.bg }}
             behavior={Platform.OS === "ios" ? "padding" : "height"}
         >
-            <ImageBackground
-                source={{ uri: "https://images.unsplash.com/photo-1469854523086-cc02fe5d8800?q=80&w=2000&auto=format&fit=crop" }}
-                style={styles.backgroundImage}
-            >
+            <View style={styles.backgroundImage}>
+                <Image
+                    source={{ uri: "https://images.unsplash.com/photo-1469854523086-cc02fe5d8800?q=80&w=2000&auto=format&fit=crop" }}
+                    style={StyleSheet.absoluteFill}
+                    resizeMode="cover"
+                />
                 <LinearGradient
                     colors={isDark ? ["rgba(0,0,0,0.1)", "rgba(10,10,10,0.9)", "#000"] : ["rgba(255,255,255,0.1)", "rgba(255,255,255,0.95)", colors.bg]}
                     style={StyleSheet.absoluteFill}
@@ -292,7 +294,7 @@ export default function Login() {
                         </View>
                     </View>
                 </ScrollView>
-            </ImageBackground>
+            </View>
         </KeyboardAvoidingView>
     );
 }
