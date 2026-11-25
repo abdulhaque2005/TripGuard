@@ -81,19 +81,27 @@ export default function Register() {
                 await setActive({ session: signupAttempt.createdSessionId });
                 // RouteGuard in _layout.jsx handles navigation
             } else {
-                // Account created but Clerk requires email verification via dashboard setting.
-                // Show a helpful message instead of OTP screen.
+                const missing =
+                    signupAttempt?.missingFields?.join(", ") ||
+                    signupAttempt?.unverifiedFields?.join(", ") ||
+                    "";
+                const status = signupAttempt?.status || "incomplete";
+                console.log("Sign-up status:", status, "Missing/Unverified:", missing);
                 setErrorMsg(
-                    "Account created! Please check your email to verify your account, then log in."
+                    `Registration incomplete (Status: ${status}${missing ? `, Pending: ${missing}` : ""}). ` +
+                    `In Clerk Dashboard, disable "Email verification" for 1-click instant registration.`
                 );
             }
         } catch (err) {
             console.error("Register Error:", err);
+            const detailedErrors = err.errors
+                ?.map((e) => e.longMessage || e.message)
+                ?.filter(Boolean)
+                ?.join(". ");
             const errorMessage =
-                err.errors?.[0]?.longMessage ||
-                err.errors?.[0]?.message ||
+                detailedErrors ||
                 err.message ||
-                "Something went wrong. Please try again.";
+                "Something went wrong during sign-up. Please try again.";
             setErrorMsg(errorMessage);
         } finally {
             setLoading(false);

@@ -78,13 +78,18 @@ export default function Login() {
                 await setActive({ session: result.createdSessionId });
                 // RouteGuard in _layout.jsx handles navigation
             } else {
-                setErrorMsg("Login failed. Please check your credentials and try again.");
+                const factors = result.supportedFirstFactors?.map((f) => f.strategy).join(", ") || "verification";
+                console.log("Login incomplete status:", result.status, "Factors:", factors);
+                setErrorMsg(`Login incomplete (Status: ${result.status}). Pending: ${factors}.`);
             }
         } catch (err) {
             console.error("Login Error:", err);
+            const detailedErrors = err.errors
+                ?.map((e) => e.longMessage || e.message)
+                ?.filter(Boolean)
+                ?.join(". ");
             const errorMessage =
-                err.errors?.[0]?.longMessage ||
-                err.errors?.[0]?.message ||
+                detailedErrors ||
                 err.message ||
                 "Invalid email or password.";
             setErrorMsg(errorMessage);
