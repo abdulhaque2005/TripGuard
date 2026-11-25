@@ -1,4 +1,4 @@
-import { View, Text, Pressable, Alert, StyleSheet, Image, KeyboardAvoidingView, Platform, Dimensions, TextInput, ScrollView } from "react-native";
+import { View, Text, Pressable, Alert, StyleSheet, Image, KeyboardAvoidingView, Platform, Dimensions, ScrollView } from "react-native";
 import { useState, useCallback, useEffect } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router, Link } from "expo-router";
@@ -45,8 +45,6 @@ export default function Register() {
     const [loading, setLoading] = useState(false);
     const [errorMsg, setErrorMsg] = useState("");
     const [fieldErrors, setFieldErrors] = useState({});
-    const [pendingVerification, setPendingVerification] = useState(false);
-    const [code, setCode] = useState("");
 
     const handleRegister = async () => {
         setErrorMsg("");
@@ -57,9 +55,7 @@ export default function Register() {
         } catch (err) {
             if (err.inner && err.inner.length > 0) {
                 const newErrors = {};
-                err.inner.forEach(e => {
-                    newErrors[e.path] = e.message;
-                });
+                err.inner.forEach(e => { newErrors[e.path] = e.message; });
                 setFieldErrors(newErrors);
             } else {
                 setErrorMsg(err.message);
@@ -83,54 +79,22 @@ export default function Register() {
 
             if (signupAttempt && signupAttempt.status === "complete") {
                 await setActive({ session: signupAttempt.createdSessionId });
-                router.replace("/(tabs)");
+                // RouteGuard in _layout.jsx handles navigation
             } else {
-                // Ensure we call the verification method on the active, populated object
-                const targetObj = signupAttempt.prepareEmailAddressVerification ? signupAttempt : signUp;
-
-                if (targetObj.prepareEmailAddressVerification) {
-                    await targetObj.prepareEmailAddressVerification({ strategy: "email_code" });
-                } else if (targetObj.prepareVerification) {
-                    await targetObj.prepareVerification({ strategy: "email_code" });
-                }
-
-                setPendingVerification(true);
+                // Account created but Clerk requires email verification via dashboard setting.
+                // Show a helpful message instead of OTP screen.
+                setErrorMsg(
+                    "Account created! Please check your email to verify your account, then log in."
+                );
             }
         } catch (err) {
-            console.error("Register Error:", err, JSON.stringify(err));
-            const errorMessage = err.errors?.[0]?.longMessage || err.errors?.[0]?.message || err.message || JSON.stringify(err) || "Something went wrong";
+            console.error("Register Error:", err);
+            const errorMessage =
+                err.errors?.[0]?.longMessage ||
+                err.errors?.[0]?.message ||
+                err.message ||
+                "Something went wrong. Please try again.";
             setErrorMsg(errorMessage);
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    const handleVerifyEmail = async () => {
-        if (!signUp) return;
-
-        setLoading(true);
-        try {
-            const targetObj = signUp.attemptEmailAddressVerification ? signUp : signUp;
-            let result;
-
-            if (targetObj.attemptEmailAddressVerification) {
-                result = await targetObj.attemptEmailAddressVerification({ code });
-            } else if (targetObj.attemptVerification) {
-                result = await targetObj.attemptVerification({ strategy: "email_code", code });
-            } else {
-                // Fallback literal attempt for very specific Clerk react native versions
-                result = await targetObj.attemptEmailAddressVerification({ code });
-            }
-
-            if (result && result.status === "complete") {
-                await setActive({ session: result.createdSessionId });
-                router.replace("/(tabs)");
-            } else {
-                Alert.alert("Verification Incomplete", "Please try again.");
-            }
-        } catch (err) {
-            const errorMessage = err.errors?.[0]?.longMessage || err.errors?.[0]?.message || "Invalid verification code";
-            Alert.alert("Verification Failed", errorMessage);
         } finally {
             setLoading(false);
         }
@@ -146,7 +110,7 @@ export default function Register() {
 
             if (createdSessionId) {
                 await setSSOActive({ session: createdSessionId });
-                // Let RouteGuard in _layout.jsx handle the navigation after isSignedIn changes
+                // RouteGuard handles navigation after isSignedIn changes
             } else {
                 console.log("SSO: No session created — may need additional steps.");
             }
@@ -155,48 +119,6 @@ export default function Register() {
             Alert.alert("Google Sign Up Failed", err.message || "Make sure Google SSO is enabled in Clerk Dashboard.");
         }
     }, [startSSOFlow]);
-
-    if (pendingVerification) {
-        return (
-            <KeyboardAvoidingView
-                style={{ flex: 1, backgroundColor: colors.bg }}
-                behavior={Platform.OS === "ios" ? "padding" : "height"}
-            >
-                <View style={[styles.verifyContainer, { backgroundColor: colors.bg }]}>
-                    <View style={[styles.verifyIcon, { backgroundColor: colors.primary + "15" }]}>
-                        <Ionicons name="mail-open-outline" size={48} color={colors.primary} />
-                    </View>
-                    <Text style={[styles.verifyTitle, { color: colors.text }]}>Verify Your Email</Text>
-                    <Text style={[styles.verifySubtitle, { color: colors.textSecondary }]}>
-                        We've sent a verification code to{"\n"}
-                        <Text style={{ color: colors.primary, fontWeight: "600" }}>{email}</Text>
-                    </Text>
-
-                    <View style={[styles.codeInputWrapper, { backgroundColor: colors.inputBg, borderColor: colors.border }]}>
-                        <TextInput
-                            value={code}
-                            onChangeText={setCode}
-                            placeholder="Enter 6-digit code"
-                            placeholderTextColor={colors.textMuted}
-                            keyboardType="number-pad"
-                            maxLength={6}
-                            style={[styles.codeInput, { color: colors.text }]}
-                        />
-                    </View>
-
-                    <PrimaryButton title="Verify Email" onPress={handleVerifyEmail} loading={loading} style={{ marginTop: 16 }} />
-
-                    <Pressable
-                        onPress={() => setPendingVerification(false)}
-                        style={styles.backLink}
-                    >
-                        <Ionicons name="arrow-back" size={16} color={colors.textSecondary} />
-                        <Text style={[styles.backLinkText, { color: colors.textSecondary }]}>Back to registration</Text>
-                    </Pressable>
-                </View>
-            </KeyboardAvoidingView>
-        );
-    }
 
     return (
         <KeyboardAvoidingView
@@ -214,17 +136,21 @@ export default function Register() {
                     style={StyleSheet.absoluteFill}
                 />
 
-                <ScrollView contentContainerStyle={[styles.scroll, { paddingTop: insets.top }]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+                <ScrollView
+                    contentContainerStyle={[styles.scroll, { paddingTop: insets.top }]}
+                    showsVerticalScrollIndicator={false}
+                    keyboardShouldPersistTaps="handled"
+                >
                     <View style={{ flex: 1 }} />
                     <View style={styles.heroSection}>
-                        <Text style={[styles.brandText]}>TripGuard</Text>
+                        <Text style={styles.brandText}>TripGuard</Text>
                         <Text style={[styles.brandSub, { color: isDark ? "#CCC" : "#444" }]}>T R A V E L</Text>
                     </View>
 
                     <View style={styles.formSection}>
                         <Text style={[styles.welcomeTitle, { color: colors.primary }]}>Create Account</Text>
                         <Text style={[styles.welcomeSub, { color: colors.textSecondary }]}>
-                            Join us to continue your journey{"\n"}and <Text style={{ color: colors.primary, fontWeight: '700' }}>explore</Text> the world safely.
+                            Join us to continue your journey{"\n"}and <Text style={{ color: colors.primary, fontWeight: "700" }}>explore</Text> the world safely.
                         </Text>
 
                         <View style={styles.inputsWrapper}>
@@ -235,21 +161,20 @@ export default function Register() {
                                 placeholder="Full Name"
                                 error={fieldErrors.name}
                             />
-
                             <Input
                                 icon="mail-outline"
                                 value={email}
                                 onChangeText={(v) => { setEmail(v); setFieldErrors({ ...fieldErrors, email: "" }); }}
                                 placeholder="Email address"
                                 keyboardType="email-address"
+                                autoCapitalize="none"
                                 error={fieldErrors.email}
                             />
-
                             <Input
                                 icon="lock-closed-outline"
                                 value={password}
                                 onChangeText={(v) => { setPassword(v); setFieldErrors({ ...fieldErrors, password: "" }); }}
-                                placeholder="Password"
+                                placeholder="Password (min. 6 characters)"
                                 secureTextEntry
                                 error={fieldErrors.password}
                             />
@@ -261,7 +186,12 @@ export default function Register() {
                             </Text>
                         ) : null}
 
-                        <PrimaryButton title="Create Account" onPress={handleRegister} loading={loading} style={{ marginTop: errorMsg ? 5 : 12 }} />
+                        <PrimaryButton
+                            title="Create Account"
+                            onPress={handleRegister}
+                            loading={loading}
+                            style={{ marginTop: errorMsg ? 5 : 12 }}
+                        />
 
                         <View style={styles.dividerRow}>
                             <View style={[styles.dividerLine, { backgroundColor: colors.border }]} />
@@ -366,52 +296,5 @@ const styles = StyleSheet.create({
     footerLink: {
         fontSize: 14,
         fontWeight: "600",
-    },
-    verifyContainer: {
-        flex: 1,
-        justifyContent: "center",
-        alignItems: "center",
-        padding: 30,
-    },
-    verifyIcon: {
-        width: 90,
-        height: 90,
-        borderRadius: 45,
-        alignItems: "center",
-        justifyContent: "center",
-        marginBottom: 24,
-    },
-    verifyTitle: {
-        fontSize: 26,
-        fontWeight: "800",
-        marginBottom: 8,
-    },
-    verifySubtitle: {
-        fontSize: 14,
-        textAlign: "center",
-        lineHeight: 22,
-        marginBottom: 24,
-    },
-    codeInputWrapper: {
-        width: "100%",
-        borderRadius: 14,
-        borderWidth: 1,
-        paddingHorizontal: 16,
-        paddingVertical: 14,
-    },
-    codeInput: {
-        fontSize: 22,
-        fontWeight: "700",
-        textAlign: "center",
-        letterSpacing: 8,
-    },
-    backLink: {
-        flexDirection: "row",
-        alignItems: "center",
-        marginTop: 24,
-    },
-    backLinkText: {
-        fontSize: 14,
-        marginLeft: 6,
     },
 });

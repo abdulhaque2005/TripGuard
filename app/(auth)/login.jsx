@@ -45,10 +45,6 @@ export default function Login() {
     const [errorMsg, setErrorMsg] = useState("");
     const [fieldErrors, setFieldErrors] = useState({});
 
-    // OTP State for login verification
-    const [pendingVerification, setPendingVerification] = useState(false);
-    const [code, setCode] = useState("");
-
     const handleLogin = async () => {
         setErrorMsg("");
         setFieldErrors({});
@@ -58,9 +54,7 @@ export default function Login() {
         } catch (err) {
             if (err.inner && err.inner.length > 0) {
                 const newErrors = {};
-                err.inner.forEach(e => {
-                    newErrors[e.path] = e.message;
-                });
+                err.inner.forEach(e => { newErrors[e.path] = e.message; });
                 setFieldErrors(newErrors);
             } else {
                 setErrorMsg(err.message);
@@ -76,57 +70,24 @@ export default function Login() {
         setLoading(true);
         try {
             const result = await signIn.create({
-                identifier: email,
+                identifier: email.trim(),
                 password,
             });
 
             if (result.status === "complete") {
                 await setActive({ session: result.createdSessionId });
-                router.replace("/(tabs)");
-            } else if (result.status === "needs_first_factor" || result.status === "needs_email_verification") {
-                // If login requires email-code verification (MFA or unverified)
-                const firstFactor = result.supportedFirstFactors?.find(f => f.strategy === "email_code");
-                if (firstFactor) {
-                    await signIn.prepareFirstFactor({
-                        strategy: "email_code",
-                        emailAddressId: firstFactor.emailAddressId
-                    });
-                    setPendingVerification(true);
-                } else {
-                    setErrorMsg("Account Unverified: Please go to 'Create Account' and register again to receive your OTP.");
-                }
+                // RouteGuard in _layout.jsx handles navigation
             } else {
-                console.log("Sign-in requires additional steps:", result.status);
-                setErrorMsg(`Account Unverified (${result.status}): Please go to 'Create Account' to complete verification.`);
+                setErrorMsg("Login failed. Please check your credentials and try again.");
             }
         } catch (err) {
             console.error("Login Error:", err);
-            const errorMessage = err.errors?.[0]?.longMessage || err.errors?.[0]?.message || err.message || "Invalid credentials";
+            const errorMessage =
+                err.errors?.[0]?.longMessage ||
+                err.errors?.[0]?.message ||
+                err.message ||
+                "Invalid email or password.";
             setErrorMsg(errorMessage);
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    const handleVerifyOTP = async () => {
-        if (!signIn) return;
-
-        setLoading(true);
-        try {
-            const result = await signIn.attemptFirstFactor({
-                strategy: "email_code",
-                code,
-            });
-
-            if (result.status === "complete") {
-                await setActive({ session: result.createdSessionId });
-                router.replace("/(tabs)");
-            } else {
-                Alert.alert("Verification Incomplete", "Please try again.");
-            }
-        } catch (err) {
-            const errorMessage = err.errors?.[0]?.longMessage || err.errors?.[0]?.message || "Invalid verification code";
-            Alert.alert("Verification Failed", errorMessage);
         } finally {
             setLoading(false);
         }
@@ -142,7 +103,7 @@ export default function Login() {
 
             if (createdSessionId) {
                 await setSSOActive({ session: createdSessionId });
-                // Let RouteGuard in _layout.jsx handle the navigation after isSignedIn changes
+                // RouteGuard handles navigation after isSignedIn changes
             } else {
                 console.log("SSO: No session created — may need additional steps.");
             }
@@ -151,45 +112,6 @@ export default function Login() {
             Alert.alert("Google Sign In Failed", err.message || "Make sure Google SSO is enabled in Clerk Dashboard.");
         }
     }, [startSSOFlow]);
-
-    if (pendingVerification) {
-        return (
-            <KeyboardAvoidingView
-                style={{ flex: 1, backgroundColor: colors.bg }}
-                behavior={Platform.OS === "ios" ? "padding" : "height"}
-            >
-                <View style={[styles.verifyContainer, { backgroundColor: colors.bg }]}>
-                    <View style={[styles.verifyIcon, { backgroundColor: colors.primary + "15" }]}>
-                        <Ionicons name="mail-open-outline" size={48} color={colors.primary} />
-                    </View>
-                    <Text style={[styles.verifyTitle, { color: colors.text }]}>Login Verification</Text>
-                    <Text style={[styles.verifySubtitle, { color: colors.textSecondary }]}>
-                        We've sent a secure login OTP code to{"\n"}
-                        <Text style={{ color: colors.primary, fontWeight: "600" }}>{email}</Text>
-                    </Text>
-
-                    <View style={[styles.codeInputWrapper, { backgroundColor: colors.inputBg, borderColor: colors.border }]}>
-                        <TextInput
-                            value={code}
-                            onChangeText={setCode}
-                            placeholder="Enter 6-digit code"
-                            placeholderTextColor={colors.textMuted}
-                            keyboardType="number-pad"
-                            maxLength={6}
-                            style={[styles.codeInput, { color: colors.text }]}
-                        />
-                    </View>
-
-                    <PrimaryButton title="Verify & Login" onPress={handleVerifyOTP} loading={loading} style={{ marginTop: 16 }} />
-
-                    <Pressable onPress={() => setPendingVerification(false)} style={styles.backLink}>
-                        <Ionicons name="arrow-back" size={16} color={colors.textSecondary} />
-                        <Text style={[styles.backLinkText, { color: colors.textSecondary }]}>Back to login</Text>
-                    </Pressable>
-                </View>
-            </KeyboardAvoidingView>
-        );
-    }
 
     return (
         <KeyboardAvoidingView
@@ -207,17 +129,21 @@ export default function Login() {
                     style={StyleSheet.absoluteFill}
                 />
 
-                <ScrollView contentContainerStyle={[styles.scroll, { paddingTop: insets.top }]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+                <ScrollView
+                    contentContainerStyle={[styles.scroll, { paddingTop: insets.top }]}
+                    showsVerticalScrollIndicator={false}
+                    keyboardShouldPersistTaps="handled"
+                >
                     <View style={{ flex: 1 }} />
                     <View style={styles.heroSection}>
-                        <Text style={[styles.brandText]}>TripGuard</Text>
+                        <Text style={styles.brandText}>TripGuard</Text>
                         <Text style={[styles.brandSub, { color: isDark ? "#CCC" : "#444" }]}>T R A V E L</Text>
                     </View>
 
                     <View style={styles.formSection}>
                         <Text style={[styles.welcomeTitle, { color: colors.primary }]}>Welcome Back!</Text>
                         <Text style={[styles.welcomeSub, { color: colors.textSecondary }]}>
-                            Login to continue your journey{"\n"}and <Text style={{ color: colors.primary, fontWeight: '700' }}>explore</Text> the world safely.
+                            Login to continue your journey{"\n"}and <Text style={{ color: colors.primary, fontWeight: "700" }}>explore</Text> the world safely.
                         </Text>
 
                         <View style={styles.inputsWrapper}>
@@ -227,9 +153,9 @@ export default function Login() {
                                 onChangeText={(v) => { setEmail(v); setFieldErrors({ ...fieldErrors, email: "" }); }}
                                 placeholder="Email address"
                                 keyboardType="email-address"
+                                autoCapitalize="none"
                                 error={fieldErrors.email}
                             />
-
                             <Input
                                 icon="lock-closed-outline"
                                 value={password}
@@ -260,7 +186,12 @@ export default function Login() {
                             </Text>
                         ) : null}
 
-                        <PrimaryButton title="Login" onPress={handleLogin} loading={loading} style={{ marginTop: errorMsg ? 10 : 24, paddingVertical: 16 }} />
+                        <PrimaryButton
+                            title="Login"
+                            onPress={handleLogin}
+                            loading={loading}
+                            style={{ marginTop: errorMsg ? 10 : 24, paddingVertical: 16 }}
+                        />
 
                         <View style={styles.dividerRow}>
                             <View style={[styles.dividerLine, { backgroundColor: colors.border }]} />
@@ -386,52 +317,5 @@ const styles = StyleSheet.create({
     footerLink: {
         fontSize: 14,
         fontWeight: "600",
-    },
-    verifyContainer: {
-        flex: 1,
-        justifyContent: "center",
-        alignItems: "center",
-        padding: 30,
-    },
-    verifyIcon: {
-        width: 90,
-        height: 90,
-        borderRadius: 45,
-        alignItems: "center",
-        justifyContent: "center",
-        marginBottom: 24,
-    },
-    verifyTitle: {
-        fontSize: 26,
-        fontWeight: "800",
-        marginBottom: 8,
-    },
-    verifySubtitle: {
-        fontSize: 14,
-        textAlign: "center",
-        lineHeight: 22,
-        marginBottom: 24,
-    },
-    codeInputWrapper: {
-        width: "100%",
-        borderRadius: 14,
-        borderWidth: 1,
-        paddingHorizontal: 16,
-        paddingVertical: 14,
-    },
-    codeInput: {
-        fontSize: 22,
-        fontWeight: "700",
-        textAlign: "center",
-        letterSpacing: 8,
-    },
-    backLink: {
-        flexDirection: "row",
-        alignItems: "center",
-        marginTop: 24,
-    },
-    backLinkText: {
-        fontSize: 14,
-        marginLeft: 6,
     },
 });
