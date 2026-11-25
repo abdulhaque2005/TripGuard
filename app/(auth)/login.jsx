@@ -49,12 +49,6 @@ export default function Login() {
     const [pendingVerification, setPendingVerification] = useState(false);
     const [code, setCode] = useState("");
 
-    useEffect(() => {
-        if (isSignedIn) {
-            router.replace("/(tabs)");
-        }
-    }, [isSignedIn]);
-
     const handleLogin = async () => {
         setErrorMsg("");
         setFieldErrors({});
@@ -140,21 +134,21 @@ export default function Login() {
 
     const handleGoogleSignIn = useCallback(async () => {
         try {
-            const redirectUrl = Linking.createURL("/(tabs)", { scheme: "tripguard" });
-            const { createdSessionId, setActive: setSSOActive, signIn, signUp } = await startSSOFlow({
+            const redirectUrl = Linking.createURL("/");
+            const { createdSessionId, setActive: setSSOActive } = await startSSOFlow({
                 strategy: "oauth_google",
                 redirectUrl,
             });
 
             if (createdSessionId) {
                 await setSSOActive({ session: createdSessionId });
-                router.replace("/(tabs)");
+                // Let RouteGuard in _layout.jsx handle the navigation after isSignedIn changes
             } else {
-                console.log("No session created, might need to finish sign in/up");
+                console.log("SSO: No session created — may need additional steps.");
             }
         } catch (err) {
             console.error("OAuth error", err);
-            Alert.alert("Google Sign In Failed", "Make sure you have enabled Google SSO in Clerk Dashboard.");
+            Alert.alert("Google Sign In Failed", err.message || "Make sure Google SSO is enabled in Clerk Dashboard.");
         }
     }, [startSSOFlow]);
 

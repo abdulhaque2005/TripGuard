@@ -48,12 +48,6 @@ export default function Register() {
     const [pendingVerification, setPendingVerification] = useState(false);
     const [code, setCode] = useState("");
 
-    useEffect(() => {
-        if (isSignedIn) {
-            router.replace("/(tabs)");
-        }
-    }, [isSignedIn]);
-
     const handleRegister = async () => {
         setErrorMsg("");
         setFieldErrors({});
@@ -144,7 +138,7 @@ export default function Register() {
 
     const handleGoogleSignUp = useCallback(async () => {
         try {
-            const redirectUrl = Linking.createURL("/(tabs)", { scheme: "tripguard" });
+            const redirectUrl = Linking.createURL("/");
             const { createdSessionId, setActive: setSSOActive } = await startSSOFlow({
                 strategy: "oauth_google",
                 redirectUrl,
@@ -152,11 +146,13 @@ export default function Register() {
 
             if (createdSessionId) {
                 await setSSOActive({ session: createdSessionId });
-                router.replace("/(tabs)");
+                // Let RouteGuard in _layout.jsx handle the navigation after isSignedIn changes
+            } else {
+                console.log("SSO: No session created — may need additional steps.");
             }
         } catch (err) {
             console.error("OAuth error", err);
-            Alert.alert("Google Sign Up Failed", "Make sure you have enabled Google SSO in Clerk Dashboard.");
+            Alert.alert("Google Sign Up Failed", err.message || "Make sure Google SSO is enabled in Clerk Dashboard.");
         }
     }, [startSSOFlow]);
 

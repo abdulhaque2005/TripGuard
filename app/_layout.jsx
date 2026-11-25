@@ -8,7 +8,7 @@ import { useFonts } from "expo-font";
 import { GreatVibes_400Regular } from "@expo-google-fonts/great-vibes";
 import { PlayfairDisplay_700Bold } from "@expo-google-fonts/playfair-display";
 import * as SplashScreen from "expo-splash-screen";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useRouter, useSegments } from "expo-router";
 import { View, ActivityIndicator } from "react-native";
 import { wakeUpBackend } from "../services/api";
@@ -28,6 +28,7 @@ function RouteGuard() {
     const { isDark, colors } = useTheme();
     const segments = useSegments();
     const router = useRouter();
+    const hasRedirected = useRef(false);
 
     useEffect(() => {
         if (!isLoaded) return;
@@ -35,9 +36,16 @@ function RouteGuard() {
         const inAuthGroup = segments[0] === "(auth)";
 
         if (!isSignedIn && !inAuthGroup) {
-            router.replace("/login");
+            if (!hasRedirected.current) {
+                hasRedirected.current = true;
+                router.replace("/login");
+            }
         } else if (isSignedIn && inAuthGroup) {
+            hasRedirected.current = false;
             router.replace("/(tabs)");
+        } else {
+            // Reset flag when in correct group
+            hasRedirected.current = false;
         }
     }, [isSignedIn, isLoaded, segments]);
 
