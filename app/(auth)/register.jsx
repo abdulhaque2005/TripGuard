@@ -1,10 +1,13 @@
-import { View, Text, Pressable, Alert, StyleSheet, Image, KeyboardAvoidingView, Platform, Dimensions, ScrollView } from "react-native";
+import {
+    View, Text, Pressable, Alert, StyleSheet, Image,
+    KeyboardAvoidingView, Platform, Dimensions, ScrollView, TextInput
+} from "react-native";
 import { useState, useCallback, useEffect } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router, Link } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "../../context/ThemeContext";
-import { useSignUp, useAuth } from "@clerk/expo";
+import { useSignUp } from "@clerk/expo";
 import { LinearGradient } from "expo-linear-gradient";
 import * as WebBrowser from "expo-web-browser";
 import * as Linking from "expo-linking";
@@ -29,7 +32,7 @@ const { width, height } = Dimensions.get("window");
 const registerSchema = yup.object().shape({
     name: yup.string().trim().required("Name is required"),
     email: yup.string().trim().email("Please enter a valid email address").required("Email is required"),
-    password: yup.string().min(6, "Password must be at least 6 characters").required("Password is required"),
+    password: yup.string().min(8, "Password must be at least 8 characters").required("Password is required"),
 });
 
 export default function Register() {
@@ -37,8 +40,8 @@ export default function Register() {
     const insets = useSafeAreaInsets();
     const { colors, isDark } = useTheme();
     const { signUp, setActive, isLoaded } = useSignUp();
-    const { isSignedIn } = useAuth();
     const { startSSOFlow } = useSSO();
+
     const [name, setName] = useState("");
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
@@ -46,10 +49,17 @@ export default function Register() {
     const [errorMsg, setErrorMsg] = useState("");
     const [fieldErrors, setFieldErrors] = useState({});
 
+    // OTP verification step
+    const [pendingVerification, setPendingVerification] = useState(false);
+    const [code, setCode] = useState("");
+    const [codeError, setCodeError] = useState("");
+    const [resending, setResending] = useState(false);
+
     const handleRegister = async () => {
         setErrorMsg("");
         setFieldErrors({});
 
+        // Client-side validation
         try {
             await registerSchema.validate({ name, email, password }, { abortEarly: false });
         } catch (err) {
@@ -63,13 +73,14 @@ export default function Register() {
             return;
         }
 
-        if (!signUp) {
-            setErrorMsg("Authentication service is connecting... Please wait a few seconds.");
+        if (!isLoaded || !signUp) {
+            setErrorMsg("Authentication service is loading... Please wait a moment and try again.");
             return;
         }
 
         setLoading(true);
         try {
+            // Step 1: Create the account
             const signupAttempt = await signUp.create({
                 emailAddress: email.trim(),
                 password,
@@ -77,34 +88,113 @@ export default function Register() {
                 lastName: name.trim().split(" ").slice(1).join(" ") || undefined,
             });
 
-            if (signupAttempt && signupAttempt.status === "complete") {
+            console.log("SignUp status:", signupAttempt.status);
+            console.log("Missing fields:", signupAttempt.missingFields);
+            console.log("Unverified fields:", signupAttempt.unverifiedFields);
+
+            // Case A: Email verification is disabled in Clerk — instantly complete
+            if (signupAttempt.status === "complete") {
                 await setActive({ session: signupAttempt.createdSessionId });
-                // RouteGuard in _layout.jsx handles navigation
-            } else {
-                const missing =
-                    signupAttempt?.missingFields?.join(", ") ||
-                    signupAttempt?.unverifiedFields?.join(", ") ||
-                    "";
-                const status = signupAttempt?.status || "incomplete";
-                console.log("Sign-up status:", status, "Missing/Unverified:", missing);
-                setErrorMsg(
-                    `Registration incomplete (Status: ${status}${missing ? `, Pending: ${missing}` : ""}). ` +
-                    `In Clerk Dashboard, disable "Email verification" for 1-click instant registration.`
-                );
+                router.replace("/(tabs)");
+                return;
             }
+
+            // Case B: Email verification required (default Clerk behavior)
+            if (
+                signupAttempt.status === "missing_requirements" &&
+                signupAttempt.unverifiedFields?.includes("email_address")
+            ) {
+                // Step 2: Send OTP to email
+                await signUp.prepareEmailAddressVerification({ strategy: "email_code" });
+                // Step 3: Show OTP input screen
+                setPendingVerification(true);
+                setCode("");
+                setCodeError("");
+                return;
+            }
+
+            // Case C: Some other status — show it clearly
+            setErrorMsg(
+                `Registration status: "${signupAttempt.status}". ` +
+                `Missing: ${signupAttempt.missingFields?.join(", ") || "none"}. ` +
+                `Please check your Clerk Dashboard settings.`
+            );
+
         } catch (err) {
-            console.error("Register Error:", err);
+            console.error("Register Error:", JSON.stringify(err, null, 2));
+
+            // Map Clerk error codes to user-friendly messages
+            const clerkCode = err.errors?.[0]?.code;
+            if (clerkCode === "form_identifier_exists") {
+                setErrorMsg("This email is already registered. Please log in instead, or use a different email address.");
+                return;
+            }
+            if (clerkCode === "form_password_pwned") {
+                setErrorMsg("This password has appeared in a data breach. Please choose a stronger, unique password.");
+                return;
+            }
+            if (clerkCode === "form_password_length_too_short") {
+                setErrorMsg("Password is too short. Clerk requires at least 8 characters.");
+                return;
+            }
+
             const detailedErrors = err.errors
                 ?.map((e) => e.longMessage || e.message)
                 ?.filter(Boolean)
                 ?.join(". ");
-            const errorMessage =
+            setErrorMsg(
                 detailedErrors ||
                 err.message ||
-                "Something went wrong during sign-up. Please try again.";
-            setErrorMsg(errorMessage);
+                "Something went wrong during sign-up. Please try again."
+            );
+
         } finally {
             setLoading(false);
+        }
+    };
+
+    const handleVerifyCode = async () => {
+        if (!code || code.trim().length < 4) {
+            setCodeError("Please enter the verification code sent to your email.");
+            return;
+        }
+        setCodeError("");
+        setLoading(true);
+        try {
+            const result = await signUp.attemptEmailAddressVerification({ code: code.trim() });
+
+            if (result.status === "complete") {
+                await setActive({ session: result.createdSessionId });
+                // RouteGuard in _layout.jsx handles navigation
+            } else {
+                setCodeError(`Verification incomplete (status: ${result.status}). Please try again.`);
+            }
+        } catch (err) {
+            console.error("OTP Verify Error:", err);
+            const detailedErrors = err.errors
+                ?.map((e) => e.longMessage || e.message)
+                ?.filter(Boolean)
+                ?.join(". ");
+            setCodeError(detailedErrors || err.message || "Invalid code. Please check and try again.");
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const handleResendCode = async () => {
+        setResending(true);
+        setCodeError("");
+        try {
+            await signUp.prepareEmailAddressVerification({ strategy: "email_code" });
+            Alert.alert("Code Sent", "A new verification code has been sent to your email.");
+        } catch (err) {
+            const detailedErrors = err.errors
+                ?.map((e) => e.longMessage || e.message)
+                ?.filter(Boolean)
+                ?.join(". ");
+            setCodeError(detailedErrors || "Failed to resend code. Please try again.");
+        } finally {
+            setResending(false);
         }
     };
 
@@ -118,7 +208,6 @@ export default function Register() {
 
             if (createdSessionId) {
                 await setSSOActive({ session: createdSessionId });
-                // RouteGuard handles navigation after isSignedIn changes
             } else {
                 console.log("SSO: No session created — may need additional steps.");
             }
@@ -128,6 +217,116 @@ export default function Register() {
         }
     }, [startSSOFlow]);
 
+    // ── OTP Verification Screen ───────────────────────────────────────────────
+    if (pendingVerification) {
+        return (
+            <KeyboardAvoidingView
+                style={{ flex: 1, backgroundColor: colors.bg }}
+                behavior={Platform.OS === "ios" ? "padding" : "height"}
+            >
+                <View style={styles.backgroundImage}>
+                    <Image
+                        source={{ uri: "https://images.unsplash.com/photo-1469854523086-cc02fe5d8800?q=80&w=2000&auto=format&fit=crop" }}
+                        style={StyleSheet.absoluteFill}
+                        resizeMode="cover"
+                    />
+                    <LinearGradient
+                        colors={isDark ? ["rgba(0,0,0,0.1)", "rgba(10,10,10,0.9)", "#000"] : ["rgba(255,255,255,0.1)", "rgba(255,255,255,0.95)", colors.bg]}
+                        style={StyleSheet.absoluteFill}
+                    />
+
+                    <ScrollView
+                        contentContainerStyle={[styles.scroll, { paddingTop: insets.top }]}
+                        showsVerticalScrollIndicator={false}
+                        keyboardShouldPersistTaps="handled"
+                    >
+                        <View style={{ flex: 1 }} />
+                        <View style={styles.heroSection}>
+                            <Text style={styles.brandText}>TripGuard</Text>
+                            <Text style={[styles.brandSub, { color: isDark ? "#CCC" : "#444" }]}>T R A V E L</Text>
+                        </View>
+
+                        <View style={styles.formSection}>
+                            {/* Back button */}
+                            <Pressable
+                                onPress={() => { setPendingVerification(false); setCode(""); setCodeError(""); }}
+                                style={styles.backBtn}
+                            >
+                                <Ionicons name="arrow-back" size={20} color={colors.primary} />
+                                <Text style={[styles.backBtnText, { color: colors.primary }]}>Back</Text>
+                            </Pressable>
+
+                            <Text style={[styles.welcomeTitle, { color: colors.primary }]}>Verify Email</Text>
+                            <Text style={[styles.welcomeSub, { color: colors.textSecondary }]}>
+                                We sent a 6-digit code to{"\n"}
+                                <Text style={{ color: colors.primary, fontWeight: "700" }}>{email}</Text>
+                                {"\n"}Please enter it below.
+                            </Text>
+
+                            {/* OTP Code Input */}
+                            <View style={[
+                                styles.otpInputContainer,
+                                {
+                                    backgroundColor: colors.inputBg,
+                                    borderColor: codeError ? "#EF4444" : colors.border,
+                                    borderWidth: codeError ? 1.5 : 1,
+                                }
+                            ]}>
+                                <Ionicons name="shield-checkmark-outline" size={22} color={colors.primary} style={{ marginLeft: 16 }} />
+                                <View style={[styles.iconSeparator, { backgroundColor: colors.border, marginHorizontal: 14 }]} />
+                                <TextInput
+                                    style={[styles.otpInput, { color: colors.text }]}
+                                    value={code}
+                                    onChangeText={(v) => { setCode(v); setCodeError(""); }}
+                                    placeholder="Enter 6-digit code"
+                                    placeholderTextColor={colors.textMuted}
+                                    keyboardType="number-pad"
+                                    maxLength={6}
+                                    autoFocus
+                                />
+                            </View>
+
+                            {codeError ? (
+                                <View style={styles.errorBanner}>
+                                    <Ionicons name="alert-circle" size={18} color="#EF4444" style={{ marginTop: 1 }} />
+                                    <Text style={styles.errorBannerText}>{codeError}</Text>
+                                </View>
+                            ) : null}
+
+                            <PrimaryButton
+                                title="Verify & Create Account"
+                                onPress={handleVerifyCode}
+                                loading={loading}
+                                style={{ marginTop: 20, paddingVertical: 16 }}
+                            />
+
+                            <Pressable onPress={handleResendCode} disabled={resending} style={styles.resendBtn}>
+                                <Text style={[styles.resendText, { color: colors.textSecondary }]}>
+                                    Didn't receive the code?{" "}
+                                    <Text style={{ color: colors.primary, fontWeight: "700" }}>
+                                        {resending ? "Sending..." : "Resend Code"}
+                                    </Text>
+                                </Text>
+                            </Pressable>
+
+                            {/* Dev mode tip */}
+                            <View style={[styles.devTip, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                                <Ionicons name="information-circle-outline" size={16} color={colors.textMuted} />
+                                <Text style={[styles.devTipText, { color: colors.textMuted }]}>
+                                    {"Check your spam folder. In development, also check: "}
+                                    <Text style={{ fontWeight: "700" }}>Clerk Dashboard → Users → your email → "Send email"</Text>
+                                    {" to find the code."}
+                                </Text>
+                            </View>
+
+                        </View>
+                    </ScrollView>
+                </View>
+            </KeyboardAvoidingView>
+        );
+    }
+
+    // ── Registration Form ─────────────────────────────────────────────────────
     return (
         <KeyboardAvoidingView
             style={{ flex: 1, backgroundColor: colors.bg }}
@@ -165,14 +364,15 @@ export default function Register() {
                             <Input
                                 icon="person-outline"
                                 value={name}
-                                onChangeText={(v) => { setName(v); setFieldErrors({ ...fieldErrors, name: "" }); }}
+                                onChangeText={(v) => { setName(v); setFieldErrors(prev => ({ ...prev, name: "" })); }}
                                 placeholder="Full Name"
+                                autoCapitalize="words"
                                 error={fieldErrors.name}
                             />
                             <Input
                                 icon="mail-outline"
                                 value={email}
-                                onChangeText={(v) => { setEmail(v); setFieldErrors({ ...fieldErrors, email: "" }); }}
+                                onChangeText={(v) => { setEmail(v); setFieldErrors(prev => ({ ...prev, email: "" })); }}
                                 placeholder="Email address"
                                 keyboardType="email-address"
                                 autoCapitalize="none"
@@ -181,17 +381,20 @@ export default function Register() {
                             <Input
                                 icon="lock-closed-outline"
                                 value={password}
-                                onChangeText={(v) => { setPassword(v); setFieldErrors({ ...fieldErrors, password: "" }); }}
-                                placeholder="Password (min. 6 characters)"
+                                onChangeText={(v) => { setPassword(v); setFieldErrors(prev => ({ ...prev, password: "" })); }}
+                                placeholder="Password (min. 8 characters)"
                                 secureTextEntry
                                 error={fieldErrors.password}
                             />
                         </View>
 
                         {errorMsg ? (
-                            <Text style={{ color: "#EF4444", textAlign: "center", marginTop: 5, marginBottom: 5, fontWeight: "600", fontSize: 13 }}>
-                                {errorMsg}
-                            </Text>
+                            <View style={styles.errorBanner}>
+                                <Ionicons name="alert-circle" size={20} color="#EF4444" style={{ marginTop: 1 }} />
+                                <Text style={styles.errorBannerText}>
+                                    {errorMsg}
+                                </Text>
+                            </View>
                         ) : null}
 
                         <PrimaryButton
@@ -220,7 +423,7 @@ export default function Register() {
                             </Text>
                             <Link href="/login" asChild>
                                 <Pressable>
-                                    <Text style={[styles.footerLink, { color: colors.primaryDark }]}>Log In</Text>
+                                    <Text style={[styles.footerLink, { color: colors.primary }]}>Log In</Text>
                                 </Pressable>
                             </Link>
                         </View>
@@ -243,7 +446,7 @@ const styles = StyleSheet.create({
     heroSection: {
         alignItems: "center",
         marginBottom: 30,
-        marginTop: height * 0.1,
+        marginTop: height * 0.08,
     },
     brandText: {
         fontSize: 64,
@@ -304,5 +507,80 @@ const styles = StyleSheet.create({
     footerLink: {
         fontSize: 14,
         fontWeight: "600",
+    },
+    errorBanner: {
+        flexDirection: "row",
+        alignItems: "flex-start",
+        backgroundColor: "rgba(239, 68, 68, 0.12)",
+        borderColor: "rgba(239, 68, 68, 0.35)",
+        borderWidth: 1,
+        borderRadius: 12,
+        paddingHorizontal: 14,
+        paddingVertical: 12,
+        marginTop: 10,
+        marginBottom: 6,
+        gap: 10,
+    },
+    errorBannerText: {
+        color: "#EF4444",
+        fontSize: 13,
+        fontWeight: "600",
+        flex: 1,
+        lineHeight: 18,
+    },
+    // OTP screen styles
+    backBtn: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 6,
+        marginBottom: 20,
+        alignSelf: "flex-start",
+    },
+    backBtnText: {
+        fontSize: 15,
+        fontWeight: "600",
+    },
+    otpInputContainer: {
+        flexDirection: "row",
+        alignItems: "center",
+        borderRadius: 12,
+        height: 56,
+        marginTop: 16,
+        overflow: "hidden",
+    },
+    iconSeparator: {
+        width: 1,
+        height: 24,
+    },
+    otpInput: {
+        flex: 1,
+        fontSize: 20,
+        fontWeight: "700",
+        letterSpacing: 6,
+        paddingRight: 16,
+    },
+    resendBtn: {
+        marginTop: 20,
+        alignItems: "center",
+        paddingVertical: 8,
+    },
+    resendText: {
+        fontSize: 14,
+        textAlign: "center",
+    },
+    devTip: {
+        flexDirection: "row",
+        alignItems: "flex-start",
+        gap: 8,
+        borderWidth: 1,
+        borderRadius: 10,
+        paddingHorizontal: 12,
+        paddingVertical: 10,
+        marginTop: 20,
+    },
+    devTipText: {
+        fontSize: 12,
+        lineHeight: 17,
+        flex: 1,
     },
 });

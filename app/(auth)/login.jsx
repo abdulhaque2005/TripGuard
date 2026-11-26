@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router, Link } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "../../context/ThemeContext";
-import { useSignIn, useAuth } from "@clerk/expo";
+import { useSignIn } from "@clerk/expo";
 import { LinearGradient } from "expo-linear-gradient";
 import * as WebBrowser from "expo-web-browser";
 import * as Linking from "expo-linking";
@@ -36,7 +36,6 @@ export default function Login() {
     const insets = useSafeAreaInsets();
     const { colors, isDark } = useTheme();
     const { signIn, setActive, isLoaded } = useSignIn();
-    const { isSignedIn } = useAuth();
     const { startSSOFlow } = useSSO();
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
@@ -49,6 +48,7 @@ export default function Login() {
         setErrorMsg("");
         setFieldErrors({});
 
+        // Client-side validation first
         try {
             await loginSchema.validate({ email, password }, { abortEarly: false });
         } catch (err) {
@@ -62,8 +62,8 @@ export default function Login() {
             return;
         }
 
-        if (!signIn) {
-            setErrorMsg("Authentication service is connecting... Please wait a few seconds.");
+        if (!isLoaded || !signIn) {
+            setErrorMsg("Authentication service is loading... Please wait a moment and try again.");
             return;
         }
 
@@ -76,14 +76,31 @@ export default function Login() {
 
             if (result.status === "complete") {
                 await setActive({ session: result.createdSessionId });
-                // RouteGuard in _layout.jsx handles navigation
+                router.replace("/(tabs)");
+                return;
             } else {
                 const factors = result.supportedFirstFactors?.map((f) => f.strategy).join(", ") || "verification";
                 console.log("Login incomplete status:", result.status, "Factors:", factors);
-                setErrorMsg(`Login incomplete (Status: ${result.status}). Pending: ${factors}.`);
+                const msg = `Login incomplete (Status: ${result.status}). Pending factor: ${factors}.`;
+                setErrorMsg(msg);
+                Alert.alert("Login Incomplete", msg);
             }
         } catch (err) {
             console.error("Login Error:", err);
+            const clerkCode = err.errors?.[0]?.code;
+            if (clerkCode === "form_identifier_not_found") {
+                const msg = "No account found with this email address. Please tap 'Create Account' below to register first.";
+                setErrorMsg(msg);
+                Alert.alert("Account Not Found", msg);
+                return;
+            }
+            if (clerkCode === "form_password_incorrect") {
+                const msg = "Incorrect password. Please re-check your password and try again.";
+                setErrorMsg(msg);
+                Alert.alert("Incorrect Password", msg);
+                return;
+            }
+
             const detailedErrors = err.errors
                 ?.map((e) => e.longMessage || e.message)
                 ?.filter(Boolean)
@@ -91,8 +108,9 @@ export default function Login() {
             const errorMessage =
                 detailedErrors ||
                 err.message ||
-                "Invalid email or password.";
+                "Invalid email or password. Please check your credentials and try again.";
             setErrorMsg(errorMessage);
+            Alert.alert("Login Failed", errorMessage);
         } finally {
             setLoading(false);
         }
@@ -155,7 +173,7 @@ export default function Login() {
                             <Input
                                 icon="mail-outline"
                                 value={email}
-                                onChangeText={(v) => { setEmail(v); setFieldErrors({ ...fieldErrors, email: "" }); }}
+                                onChangeText={(v) => { setEmail(v); setFieldErrors(prev => ({ ...prev, email: "" })); }}
                                 placeholder="Email address"
                                 keyboardType="email-address"
                                 autoCapitalize="none"
@@ -164,7 +182,7 @@ export default function Login() {
                             <Input
                                 icon="lock-closed-outline"
                                 value={password}
-                                onChangeText={(v) => { setPassword(v); setFieldErrors({ ...fieldErrors, password: "" }); }}
+                                onChangeText={(v) => { setPassword(v); setFieldErrors(prev => ({ ...prev, password: "" })); }}
                                 placeholder="Password"
                                 secureTextEntry
                                 error={fieldErrors.password}
@@ -186,9 +204,12 @@ export default function Login() {
                         </View>
 
                         {errorMsg ? (
-                            <Text style={{ color: "#EF4444", textAlign: "center", marginTop: 15, fontWeight: "600", fontSize: 13 }}>
-                                {errorMsg}
-                            </Text>
+                            <View style={styles.errorBanner}>
+                                <Ionicons name="alert-circle" size={20} color="#EF4444" style={{ marginTop: 1 }} />
+                                <Text style={styles.errorBannerText}>
+                                    {errorMsg}
+                                </Text>
+                            </View>
                         ) : null}
 
                         <PrimaryButton
@@ -322,5 +343,25 @@ const styles = StyleSheet.create({
     footerLink: {
         fontSize: 14,
         fontWeight: "600",
+    },
+    errorBanner: {
+        flexDirection: "row",
+        alignItems: "flex-start",
+        backgroundColor: "rgba(239, 68, 68, 0.12)",
+        borderColor: "rgba(239, 68, 68, 0.35)",
+        borderWidth: 1,
+        borderRadius: 12,
+        paddingHorizontal: 14,
+        paddingVertical: 12,
+        marginTop: 10,
+        marginBottom: 6,
+        gap: 10,
+    },
+    errorBannerText: {
+        color: "#EF4444",
+        fontSize: 13,
+        fontWeight: "600",
+        flex: 1,
+        lineHeight: 18,
     },
 });
