@@ -29,7 +29,6 @@ export default function MapScreen() {
         };
     }, []);
 
-    // When location updates, move user marker
     useEffect(() => {
         if (location && webViewRef.current) {
             webViewRef.current.injectJavaScript(`
@@ -257,7 +256,6 @@ export default function MapScreen() {
                     }}
                 />
 
-                {/* Loading overlay */}
                 {loading && (
                     <View style={styles.loadingOverlay}>
                         <Ionicons name="location" size={30} color={colors.primary} />
@@ -278,7 +276,7 @@ export default function MapScreen() {
                     </View>
                 )}
 
-                {/* Center on Me button */}
+
                 {hasLocation && (
                     <Pressable onPress={centerOnMe} style={[styles.centerBtn, { backgroundColor: colors.primary }]}>
                         <Ionicons name="locate" size={22} color="#FFF" />

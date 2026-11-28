@@ -7,7 +7,7 @@ import { router } from "expo-router";
 import { Platform, View, StyleSheet, Text, Pressable, Alert, Linking, Animated } from "react-native";
 import Loader from "../../components/Loader";
 import * as Location from "expo-location";
-import * as Contacts from "expo-contacts";
+import * as Contacts from "expo-contacts/legacy";
 
 // ── Pulsing SOS Button ────────────────────────────────────────────────────────
 function SOSIcon() {
@@ -195,8 +195,20 @@ export default function TabLayout() {
                 }}
             />
 
-            <Tabs.Screen name="contacts" options={{ href: null }} />
-            <Tabs.Screen name="profile" options={{ href: null }} />
+            <Tabs.Screen
+                name="contacts"
+                options={{
+                    tabBarButton: () => null,
+                    tabBarItemStyle: { display: "none" },
+                }}
+            />
+            <Tabs.Screen
+                name="profile"
+                options={{
+                    tabBarButton: () => null,
+                    tabBarItemStyle: { display: "none" },
+                }}
+            />
         </Tabs>
     );
 }

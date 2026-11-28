@@ -461,13 +461,13 @@ export default function TripDetail() {
                     )}
                     <PrimaryButton
                         title="View Map"
-                        onPress={() => router.push("/(tabs)/map")}
+                        onPress={() => router.push("/map")}
                         variant="outline"
                         style={{ flex: 1, marginRight: 8 }}
                     />
                     <PrimaryButton
                         title="Report"
-                        onPress={() => router.push("/(tabs)/incidents")}
+                        onPress={() => router.push("/incidents")}
                         variant="accent"
                         style={{ flex: 1 }}
                     />

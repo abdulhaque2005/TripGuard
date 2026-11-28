@@ -8,15 +8,27 @@ const createTokenCache = () => {
                 const item = await SecureStore.getItemAsync(key);
                 return item;
             } catch (error) {
-                await SecureStore.deleteItemAsync(key);
+                console.warn("[TokenCache] Error reading key:", key, error?.message);
+                try {
+                    await SecureStore.deleteItemAsync(key);
+                } catch {
+                    // Ignore delete error
+                }
                 return null;
             }
         },
         saveToken: async (key, token) => {
             try {
-                return SecureStore.setItemAsync(key, token);
+                return await SecureStore.setItemAsync(key, token);
             } catch (err) {
-                return;
+                console.warn("[TokenCache] Error saving key:", key, err?.message);
+            }
+        },
+        clearToken: async (key) => {
+            try {
+                await SecureStore.deleteItemAsync(key);
+            } catch {
+                // Ignore clear error
             }
         },
     };

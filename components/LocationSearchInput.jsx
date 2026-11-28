@@ -4,6 +4,25 @@ import { Ionicons } from "@expo/vector-icons";
 import * as Location from "expo-location";
 import { useTheme } from "../context/ThemeContext";
 
+const getLocationNameParts = (placeName, address = {}) => {
+    const locality = address.city || address.town || address.village || address.municipality || "";
+    const placeLabel = locality.trim() || placeName?.trim() || "";
+    const sameAsLocality = (part) => part?.trim().toLowerCase() === locality.trim().toLowerCase();
+    const district = address.state_district || address.district || address.city_district ||
+        (sameAsLocality(address.county) ? "" : address.county) || "";
+    const parts = [
+        placeLabel,
+        district,
+        address.state,
+        address.country,
+    ].filter(Boolean).map((part) => part.trim());
+
+
+    return parts.filter((part, index) =>
+        parts.findIndex((candidate) => candidate.toLowerCase() === part.toLowerCase()) === index
+    );
+};
+
 export default function LocationSearchInput({ label, value, onSelect, onSelectFull, placeholder, icon = "location-outline", zIndex = 1 }) {
     const { colors, isDark } = useTheme();
     const [query, setQuery] = useState(value || "");
@@ -88,34 +107,38 @@ export default function LocationSearchInput({ label, value, onSelect, onSelectFu
                 }
             );
             const data = await response.json();
-            const formatted = data.map((item) => ({
-                id: item.place_id.toString(),
-                name: item.display_name.split(",").slice(0, 3).join(","),
-                fullName: item.display_name,
-                lat: parseFloat(item.lat),
-                lon: parseFloat(item.lon),
-                type: item.type,
-                city: item.address?.city || item.address?.town || item.address?.village || "",
-                state: item.address?.state || "",
-                country: item.address?.country || "",
-            }));
+            const formatted = data.map((item) => {
+                const placeName = item.name || item.display_name.split(",")[0]?.trim();
+                const nameParts = getLocationNameParts(placeName, item.address);
+                return {
+                    id: item.place_id.toString(),
+                    name: nameParts.join(", "),
+                    placeName: nameParts[0] || "",
+                    detailName: nameParts.slice(1).join(", "),
+                    lat: parseFloat(item.lat),
+                    lon: parseFloat(item.lon),
+                    type: item.type,
+                };
+            });
 
             if (formatted.length === 0) {
                 try {
                     const pRes = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(text)}&limit=6`);
                     const pData = await pRes.json();
                     if (pData.features && pData.features.length > 0) {
-                        const pFormatted = pData.features.map((f) => ({
-                            id: f.properties.osm_id?.toString() || Math.random().toString(),
-                            name: f.properties.name || f.properties.city || "",
-                            fullName: `${f.properties.name || f.properties.city}, ${f.properties.state || ""}`,
-                            lat: f.geometry.coordinates[1],
-                            lon: f.geometry.coordinates[0],
-                            type: f.properties.osm_value || "location",
-                            city: f.properties.city || f.properties.town || f.properties.county || "",
-                            state: f.properties.state || "",
-                            country: f.properties.country || ""
-                        }));
+                        const pFormatted = pData.features.map((f) => {
+                            const placeName = f.properties.name || f.properties.city || "";
+                            const nameParts = getLocationNameParts(placeName, f.properties);
+                            return {
+                                id: f.properties.osm_id?.toString() || Math.random().toString(),
+                                name: nameParts.join(", "),
+                                placeName: nameParts[0] || "",
+                                detailName: nameParts.slice(1).join(", "),
+                                lat: f.geometry.coordinates[1],
+                                lon: f.geometry.coordinates[0],
+                                type: f.properties.osm_value || "location",
+                            };
+                        });
                         setResults(pFormatted.filter(i => i.name));
                         setShowResults(true);
                         return;
@@ -144,8 +167,6 @@ export default function LocationSearchInput({ label, value, onSelect, onSelectFu
     };
 
     const handleSelectResult = (item) => {
-        // item.name is already "City, State, Country" (first 3 parts of display_name)
-        // Use it directly — do NOT append city/state again to avoid repetition
         const displayName = item.name.trim();
 
         setQuery(displayName);
@@ -251,10 +272,10 @@ export default function LocationSearchInput({ label, value, onSelect, onSelectFu
                                     </View>
                                     <View style={styles.resultInfo}>
                                         <Text style={[styles.resultName, { color: colors.text }]} numberOfLines={1}>
-                                            {item.city || item.name.split(",")[0]}
+                                            {item.placeName || item.name.split(",")[0]}
                                         </Text>
                                         <Text style={[styles.resultSub, { color: colors.textMuted }]} numberOfLines={1}>
-                                            {item.state}{item.country ? `, ${item.country}` : ""}
+                                            {item.detailName}
                                         </Text>
                                     </View>
                                 </Pressable>

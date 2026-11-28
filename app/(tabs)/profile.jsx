@@ -82,14 +82,14 @@ export default function Profile() {
                 type: type,
             });
             const res = await uploadMedia("/auth/avatar", formData);
-            const serverUrl = `${BASE_DOMAIN}${res.avatar}`;
+            const serverUrl = res.avatar.startsWith("http") ? res.avatar : `${BASE_DOMAIN}${res.avatar}`;
             setAvatarUri(serverUrl);
             const key = `user_avatar_${user?.email || user?._id}`;
             await AsyncStorage.setItem(key, serverUrl);
             Alert.alert("Success", "Profile photo synced with Database!");
         } catch (e) {
             console.error("Avatar upload error:", e);
-            Alert.alert("Upload Failed", "Could not save photo to Database.");
+            Alert.alert("Upload Failed", e.message || "Could not save photo to Database.");
         }
     };
 
@@ -177,17 +177,23 @@ export default function Profile() {
     };
 
     const menuItems = [
-        { icon: "airplane", label: "My Trips", route: "/(tabs)/trips", color: colors.primary },
-        { icon: "alert-circle", label: "My Incidents", route: "/(tabs)/incidents", color: colors.accent },
-        { icon: "people", label: "Emergency Contacts", route: "/(tabs)/contacts", color: colors.success },
+        { icon: "airplane", label: "My Trips", route: "/trips", color: colors.primary },
+        { icon: "alert-circle", label: "My Incidents", route: "/incidents", color: colors.accent },
+        { icon: "people", label: "Emergency Contacts", route: "/contacts", color: colors.success },
         { icon: "document-text", label: "Document Vault", route: "/documents", color: "#7C4DFF" },
-        { icon: "map", label: "Live Map", route: "/(tabs)/map", color: "#00BCD4" },
+        { icon: "map", label: "Live Map", route: "/map", color: "#00BCD4" },
+        { icon: "settings-outline", label: "Settings", route: "/settings", color: "#6B7280" },
     ];
 
     return (
         <SafeAreaView style={[styles.safe, { backgroundColor: colors.bg }]}>
             <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
-                <Text style={[styles.pageTitle, { color: colors.text }]}>Profile</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, marginBottom: 12 }}>
+                    <Pressable onPress={() => router.back()} style={{ padding: 6, marginRight: 8 }}>
+                        <Ionicons name="arrow-back" size={24} color={colors.text} />
+                    </Pressable>
+                    <Text style={[styles.pageTitle, { color: colors.text, marginBottom: 0 }]}>Profile</Text>
+                </View>
 
                 <View style={[styles.profileCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
                     <Pressable onPress={handlePickImage} style={[styles.avatar, { backgroundColor: colors.primary + "20" }]}>

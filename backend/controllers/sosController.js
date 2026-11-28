@@ -4,7 +4,19 @@ const User = require("../models/User");
 
 const sendSOS = async (req, res) => {
     try {
-        const { tripId, latitude, longitude, address, incidentEvidence, contacts: frontendContacts } = req.body;
+        const {
+            tripId,
+            latitude,
+            longitude,
+            address,
+            incidentEvidence,
+            contacts: frontendContacts,
+            deliveryPhase = "complete"
+        } = req.body;
+
+        if (!["complete", "alert", "evidence"].includes(deliveryPhase)) {
+            return res.status(400).json({ success: false, message: "Invalid SOS delivery phase." });
+        }
 
         if (!latitude || !longitude) {
             return res.status(400).json({ success: false, message: "Location (latitude and longitude) is required." });
@@ -88,67 +100,77 @@ const sendSOS = async (req, res) => {
             return cleanPhone;
         };
 
-        const smsPromises = twilioClient ? validContacts.map((contact) => {
+        const phoneContacts = validContacts.filter(contact => contact.phone);
+        const hasEmailConfig = Boolean(
+            process.env.EMAIL_USER
+            && process.env.EMAIL_PASS
+            && process.env.EMAIL_USER !== "your_email@gmail.com"
+        );
+        const emailContacts = validContacts.filter(contact => contact.email);
+        const deliveryWarnings = [];
+        if (!hasEmailConfig) {
+            deliveryWarnings.push("Email was skipped because the server email configuration is missing.");
+        } else if (emailContacts.length === 0) {
+            deliveryWarnings.push("Email was skipped because no emergency contact has an email address.");
+        } else if (emailContacts.length < validContacts.length) {
+            deliveryWarnings.push("Some emergency contacts do not have an email address.");
+        }
+
+        const isEvidencePhase = deliveryPhase === "evidence";
+        const isAlertPhase = deliveryPhase === "alert";
+        const smsPromises = !isEvidencePhase && twilioClient ? phoneContacts.map((contact) => {
             const cleanPhone = formatPhone(contact.phone);
-            try {
-                return twilioClient.messages.create({
-                    body: smsBody,
-                    from: twilioPhone,
-                    to: cleanPhone
-                }).then(msg => console.log("SMS Sent:", msg.sid)).catch(err => console.log("SMS send warning:", err.message));
-            } catch (err) {
-                console.log("Twilio client warning:", err.message);
-                return Promise.resolve();
-            }
+            return twilioClient.messages.create({
+                body: smsBody,
+                from: twilioPhone,
+                to: cleanPhone
+            }).then(msg => console.log("SMS Sent:", msg.sid));
         }) : [];
 
         // English Styled HTML Email Format
-        const emailPromises = validContacts.map((contact) => {
-            if (!contact.email || !process.env.EMAIL_USER || process.env.EMAIL_USER === "your_email@gmail.com") {
-                return Promise.resolve();
-            }
+        const emailPromises = (hasEmailConfig ? emailContacts : []).map((contact) => {
 
-            try {
-                const transporter = require("nodemailer").createTransport({
-                    service: "gmail",
-                    auth: {
-                        user: process.env.EMAIL_USER,
-                        pass: process.env.EMAIL_PASS
+            const transporter = require("nodemailer").createTransport({
+                service: "gmail",
+                auth: {
+                    user: process.env.EMAIL_USER,
+                    pass: process.env.EMAIL_PASS
+                }
+            });
+
+            const evidenceLinks = [];
+
+            if (incidentEvidence && Array.isArray(incidentEvidence)) {
+                incidentEvidence.forEach((url) => {
+                    if (typeof url === "string" && url.startsWith("http")) {
+                        evidenceLinks.push({
+                            url,
+                            type: url.includes("/video/") || /\.(mp4|mov)(\?|$)/i.test(url) ? "Video" : "Photo",
+                        });
                     }
                 });
+            }
 
-                const mailAttachments = [];
-                const videoLinks = [];
+            const evidenceHtml = evidenceLinks.map((item, index) =>
+                `<li><a href="${item.url}" target="_blank" rel="noopener" style="color: #ef4444; font-weight: bold;">View ${item.type} Evidence ${index + 1}</a></li>`
+            ).join("");
+            const evidenceText = evidenceLinks.map((item, index) =>
+                `${item.type} evidence ${index + 1}: ${item.url}`
+            ).join("\n");
+            const evidenceNotice = isAlertPhase
+                ? "Evidence is being uploaded and will arrive in a separate follow-up email."
+                : evidenceLinks.length
+                    ? "Evidence is uploaded to Cloudinary. Open the links below."
+                    : "No evidence files were uploaded.";
 
-                if (incidentEvidence && Array.isArray(incidentEvidence)) {
-                    incidentEvidence.forEach((url, i) => {
-                        const isVideo = url.includes('/video/') || url.endsWith('.mp4') || url.endsWith('.mov');
-                        if (isVideo) {
-                            videoLinks.push(url);
-                        } else {
-                            mailAttachments.push({
-                                filename: `Evidence_Photo_${i + 1}.jpg`,
-                                path: url
-                            });
-                        }
-                    });
-                }
-
-                // Generate HTML for video links
-                let videoHtml = "";
-                if (videoLinks.length > 0) {
-                    videoHtml = videoLinks.map((url, index) =>
-                        `<li><a href="${url}" target="_blank" style="color: #ef4444; font-weight: bold;">🎥 View Secret Video Evidence ${index + 1}</a></li>`
-                    ).join("");
-                    videoHtml = `<div style="margin-top: 15px; padding: 15px; background: #fee2e2; border-radius: 8px;"><h4>🔗 Secret Video Evidence Uploaded</h4><ul>${videoHtml}</ul></div>`;
-                }
-
-                return transporter.sendMail({
-                    from: `"${userName} via TripGuard" <${process.env.EMAIL_USER}>`,
-                    to: contact.email,
-                    subject: `🚨 Emergency SOS Location Alert: ${userName}`,
-                    text: `Hello,\n\n${userName} has shared their live location with you.\n\n📍 Location: https://maps.google.com/?q=${latStr},${lngStr}\nTime: ${currentTimeStr}\nAddress: ${address || "GPS Location"}\n\nPhotos are attached. Videos are in HTML format.`,
-                    html: `
+            return transporter.sendMail({
+                from: `"${userName} via TripGuard" <${process.env.EMAIL_USER}>`,
+                to: contact.email,
+                subject: isEvidencePhase
+                    ? `📎 SOS Evidence Follow-up: ${userName}`
+                    : `🚨 Emergency SOS Location Alert: ${userName}`,
+                text: `Hello,\n\n${userName} has shared their live location with you.\n\n📍 Location: https://maps.google.com/?q=${latStr},${lngStr}\nTime: ${currentTimeStr}\nAddress: ${address || "GPS Location"}\n\n${evidenceNotice}${evidenceText ? `\n${evidenceText}` : ""}`,
+                html: `
                         <div style="font-family: 'Arial', sans-serif; background-color: #f3f4f6; color: #111827; padding: 25px;">
                             <div style="background-color: #ffffff; border-radius: 8px; overflow: hidden; padding: 25px; box-shadow: 0 4px 6px rgba(0,0,0,0.1);">
                                 <h1 style="color: #ef4444; margin-top: 0;">🚨 SOS EMERGENCY DISPATCH</h1>
@@ -161,44 +183,80 @@ const sendSOS = async (req, res) => {
                                 
                                 <a href="https://maps.google.com/?q=${latStr},${lngStr}" style="background-color: #ef4444; color: #fff; padding: 12px 25px; text-decoration: none; border-radius: 6px; font-weight: bold; display: inline-block; margin-bottom: 25px;">Open Live GPS Map</a>
                                 
-                                <h3 style="border-bottom: 2px solid #e5e7eb; padding-bottom: 10px;">📸 Attached Evidence</h3>
-                                <p>Photos have been safely attached directly to this email.</p>
-                                ${videoHtml}
+                                <h3 style="border-bottom: 2px solid #e5e7eb; padding-bottom: 10px;">📸 Evidence</h3>
+                                <p>${evidenceNotice}</p>
+                                ${evidenceLinks.length ? `<ul>${evidenceHtml}</ul>` : ""}
                             </div>
                         </div>
                     `,
-                    attachments: mailAttachments
-                }).then(() => console.log(`Emails physically dispatched to: ${contact.email} with ${mailAttachments.length} attachments.`))
-                    .catch(e => console.log("Email error:", e.message));
-            } catch (e) {
-                return Promise.resolve();
-            }
+            }).then(() => console.log(`SOS email dispatched to: ${contact.email}; ${evidenceLinks.length} evidence link(s).`));
         });
 
-        const callPromises = twilioClient ? validContacts.map((contact) => {
+        const callPromises = !isEvidencePhase && twilioClient ? phoneContacts.map((contact) => {
             const cleanPhone = formatPhone(contact.phone);
-            try {
-                return twilioClient.calls.create({
-                    twiml: `<Response><Say voice="Polly.Aditi" language="hi-IN">नमस्ते। यह एक इमरजेंसी अलर्ट है। ${userName} इस समय खतरे में हैं और उन्हें आपकी तुरंत सहायता की ज़रूरत है। कृपया अपना फोन चेक करें और उनकी लाइव लोकेशन देखें। धन्यवाद।</Say></Response>`,
-                    to: cleanPhone,
-                    from: twilioPhone
-                }).then(call => console.log("Call Started:", call.sid)).catch(err => console.log("Call error:", err.message));
-            } catch (err) {
-                console.log("Twilio call setup error:", err.message);
-                return Promise.resolve();
-            }
+            return twilioClient.calls.create({
+                twiml: `<Response><Say voice="Polly.Aditi" language="hi-IN">नमस्ते। यह एक इमरजेंसी अलर्ट है। ${userName} इस समय खतरे में हैं और उन्हें आपकी तुरंत सहायता की ज़रूरत है। कृपया अपना फोन चेक करें और उनकी लाइव लोकेशन देखें। धन्यवाद।</Say></Response>`,
+                to: cleanPhone,
+                from: twilioPhone
+            }).then(call => console.log("Call Started:", call.sid));
         }) : [];
 
-        // Await all dispatch promises so serverless functions don't terminate them mid-flight.
-        // We use a 15-second max race condition to ensure it never hangs the backend entirely.
-        const dispatchPromise = Promise.allSettled([...smsPromises, ...emailPromises, ...callPromises]);
-        const timeoutBackup = new Promise((resolve) => setTimeout(resolve, 15000));
-        await Promise.race([dispatchPromise, timeoutBackup]);
+        const dispatchTasks = [
+            ...smsPromises.map(promise => ({ channel: "SMS", promise })),
+            ...emailPromises.map(promise => ({ channel: "Email", promise })),
+            ...callPromises.map(promise => ({ channel: "Call", promise })),
+        ];
+        if (dispatchTasks.length === 0) {
+            return res.status(503).json({
+                success: false,
+                message: "No emergency contact or notification channel is configured for this SOS.",
+                warnings: deliveryWarnings
+            });
+        }
 
-        console.log("All SOS channels processed.");
+        let timeoutId;
+        const dispatchResults = await Promise.race([
+            Promise.allSettled(dispatchTasks.map(task => task.promise)),
+            new Promise((resolve) => {
+                timeoutId = setTimeout(() => resolve(null), 15000);
+            })
+        ]);
+        clearTimeout(timeoutId);
 
-        // Respond to the client
-        return res.status(200).json({ success: true, message: "SOS SMS & Emails dispatched successfully" });
+        if (!dispatchResults) {
+            return res.status(504).json({
+                success: false,
+                message: "SOS delivery is taking longer than expected and could not be confirmed. Use direct call or SMS if urgent.",
+                warnings: deliveryWarnings
+            });
+        }
+
+        const failedResults = dispatchResults
+            .map((result, index) => ({ ...result, channel: dispatchTasks[index].channel }))
+            .filter(result => result.status === "rejected");
+        failedResults.forEach(result => {
+            console.error(`${result.channel} delivery failed:`, result.reason?.message || result.reason);
+            deliveryWarnings.push(`${result.channel} delivery failed. Check the server logs for details.`);
+        });
+        const sentCount = dispatchResults.length - failedResults.length;
+        if (sentCount === 0) {
+            return res.status(502).json({
+                success: false,
+                message: "SOS notifications could not be delivered. Check the server's SMS/email configuration and contact details.",
+                warnings: deliveryWarnings
+            });
+        }
+
+        console.log(`SOS dispatch completed: ${sentCount} delivered, ${failedResults.length} failed.`);
+        return res.status(200).json({
+            success: true,
+            message: failedResults.length > 0
+                ? `SOS partially delivered: ${sentCount} notification(s) sent, ${failedResults.length} failed.`
+                : `SOS delivered through ${sentCount} notification channel(s).`,
+            sentCount,
+            failedCount: failedResults.length,
+            warnings: deliveryWarnings
+        });
     } catch (error) {
         console.error("SOS Error:", error);
         return res.status(500).json({ success: false, message: `Server error sending SOS: ${error.message}` });

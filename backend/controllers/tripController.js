@@ -5,7 +5,6 @@ const getTrips = async (req, res) => {
     try {
         const trips = await Trip.find({ $or: [{ userId: req.user._id }, { members: req.user._id }] }).lean().sort({ createdAt: -1 });
 
-        // Attach member profile data to each trip
         const populatedTrips = await Promise.all(trips.map(async (trip) => {
             const memberDetails = await User.find({ clerkId: { $in: [trip.userId, ...(trip.members || [])] } }, 'name avatar clerkId');
             return { ...trip, memberDetails };
@@ -162,11 +161,11 @@ const generateAIBudget = async (req, res) => {
     } catch (error) {
         console.error("AI Budget Error:", error.message);
         const days = req.body.days || 1;
-        const lowestPossible = 1500 + (days * 1200); // base transport + daily average
+        const lowestPossible = 1500 + (days * 1200);
         return res.json({
             estimatedBudget: lowestPossible,
             currency: "INR",
-            breakdown: `🤖 APPROXIMATE ESTIMATE:\nMinimum ₹${lowestPossible} for a ${days}-day budget backpacker trip to ${req.body.destination}. \nIncludes sleeper train and cheap daily stays.`
+            breakdown: `APPROXIMATE ESTIMATE:\nMinimum ₹${lowestPossible} for a ${days}-day budget backpacker trip to ${req.body.destination}. \nIncludes sleeper train and cheap daily stays.`
         });
     }
 };

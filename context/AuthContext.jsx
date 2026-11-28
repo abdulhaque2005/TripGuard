@@ -1,14 +1,29 @@
-import { createContext, useContext, useEffect } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import { useUser, useAuth as useClerkAuth } from "@clerk/expo";
-import { setClerkTokenGetter } from "../services/api";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { setClerkTokenGetter, putRequest } from "../services/api";
 
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
     const { user: clerkUser, isLoaded: userLoaded } = useUser();
     const { isSignedIn, signOut, isLoaded: authLoaded, getToken } = useClerkAuth();
+    const [customName, setCustomName] = useState(null);
 
     const loading = !userLoaded || !authLoaded;
+
+    // Load custom name if stored locally for current user
+    useEffect(() => {
+        const loadCustomName = async () => {
+            if (clerkUser?.id) {
+                try {
+                    const saved = await AsyncStorage.getItem(`user_custom_name_${clerkUser.id}`);
+                    if (saved) setCustomName(saved);
+                } catch (e) {}
+            }
+        };
+        loadCustomName();
+    }, [clerkUser?.id]);
 
     // Wire Clerk's getToken into the API service so axios auto-attaches Bearer tokens
     useEffect(() => {
@@ -19,8 +34,9 @@ export function AuthProvider({ children }) {
         }
     }, [isSignedIn, getToken]);
 
-    // Build a normalised user object from Clerk data
+    // Build a normalised user object from Clerk data or custom updated name
     const displayName =
+        customName ||
         clerkUser?.fullName ||
         clerkUser?.firstName ||
         clerkUser?.primaryEmailAddress?.emailAddress?.split("@")[0] ||
@@ -45,16 +61,51 @@ export function AuthProvider({ children }) {
     // Convenience token flag — real token is fetched via getToken()
     const token = isSignedIn ? "clerk-managed" : null;
 
+    // Update user profile function (updates Clerk, backend, AsyncStorage, and local state)
+    const updateUser = async (newData) => {
+        if (!newData) return;
+        const newName = newData.name?.trim();
+        if (newName) {
+            // 1. Immediately update state so all screens re-render instantaneously
+            setCustomName(newName);
+
+            // 2. Persist locally in AsyncStorage
+            if (clerkUser?.id) {
+                try {
+                    await AsyncStorage.setItem(`user_custom_name_${clerkUser.id}`, newName);
+                } catch (e) {}
+            }
+
+            // 3. Try to update Clerk user object if allowed
+            if (clerkUser && typeof clerkUser.update === "function") {
+                try {
+                    const parts = newName.split(" ");
+                    const firstName = parts[0] || "";
+                    const lastName = parts.slice(1).join(" ") || "";
+                    await clerkUser.update({ firstName, lastName });
+                } catch (err) {
+                    console.log("Clerk user update notice (non-fatal):", err?.message || err);
+                }
+            }
+
+            // 4. Update MongoDB backend user
+            try {
+                await putRequest("/auth/profile", { name: newName });
+            } catch (err) {
+                console.log("Backend profile update notice (non-fatal):", err?.message || err);
+            }
+        }
+    };
+
     // Logout: clear per-user AsyncStorage keys then sign out of Clerk
     const logout = async () => {
         try {
             if (clerkUser?.id) {
-                const AsyncStorage =
-                    require("@react-native-async-storage/async-storage").default;
                 await AsyncStorage.removeItem(
                     "hasShownTrustedContact_" + clerkUser.id
                 );
             }
+            setCustomName(null);
             await signOut();
         } catch (err) {
             console.log("Logout error:", err);
@@ -73,6 +124,8 @@ export function AuthProvider({ children }) {
                 loading,
                 login,
                 logout,
+                updateUser,
+                updateUserProfile: updateUser,
                 getToken,
                 isSignedIn,
             }}

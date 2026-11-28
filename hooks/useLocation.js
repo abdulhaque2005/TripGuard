@@ -1,6 +1,65 @@
 import { useState, useEffect, useRef } from "react";
 import * as Location from "expo-location";
 
+const formatAddress = (placeName, locality, district, state, country) => {
+    const place = typeof placeName === "string" ? placeName.trim() : "";
+    const local = typeof locality === "string" ? locality.trim() : "";
+    const area = typeof district === "string" ? district.trim() : "";
+    const same = (left, right) => left.toLowerCase() === right.toLowerCase();
+    const districtName = area && !same(area, local) && !place.toLowerCase().includes(area.toLowerCase())
+        ? area
+        : "";
+    const localityName = local && !place.toLowerCase().includes(local.toLowerCase())
+        ? local
+        : "";
+    const parts = [
+        place || local,
+        districtName || localityName,
+        state,
+        country,
+    ].filter((part) => typeof part === "string" && part.trim())
+        .map((part) => part.trim())
+        .filter((part) => !part.includes("+") && !part.match(/^[A-Z0-9]{4,5}\+[A-Z0-9]{2,3}/));
+
+    return parts.filter((part, index) =>
+        parts.findIndex((candidate) => candidate.toLowerCase() === part.toLowerCase()) === index
+    ).join(", ");
+};
+
+const formatDisplayName = (displayName) => {
+    const parts = displayName.split(",").map((part) => part.trim()).filter(Boolean);
+    return parts.filter((part, index) =>
+        parts.findIndex((candidate) => candidate.toLowerCase() === part.toLowerCase()) === index
+    ).join(", ");
+};
+
+const formatExpoAddress = (address) => {
+    const locality = address.city || address.town || address.village || "";
+    return formatAddress(
+        address.name || address.street,
+        locality,
+        address.subregion || address.district || address.county || "",
+        address.region || address.state || "",
+        address.country || ""
+    );
+};
+
+const formatNominatimAddress = (data) => {
+    const address = data.address || {};
+    const locality = address.city || address.town || address.village || address.municipality || "";
+    const county = address.county && address.county.toLowerCase() !== locality.toLowerCase()
+        ? address.county
+        : "";
+
+    return formatAddress(
+        data.name || address.road || address.pedestrian || "",
+        locality,
+        address.state_district || address.district || address.city_district || county,
+        address.state || "",
+        address.country || ""
+    );
+};
+
 export default function useLocation() {
     const [location, setLocation] = useState(null);
     const [address, setAddress] = useState(null);
@@ -36,11 +95,7 @@ export default function useLocation() {
 
                 if (addressResult && addressResult.length > 0) {
                     const addr = addressResult[0];
-                    const formatted = [addr.name, addr.street, addr.subregion, addr.city, addr.region, addr.country]
-                        .filter(Boolean)
-                        .filter(part => !part.includes('+') && !part.match(/^[A-Z0-9]{4,5}\+[A-Z0-9]{2,3}/))
-                        .filter((v, i, a) => a.indexOf(v) === i) // deduplicate names
-                        .join(", ");
+                    const formatted = formatExpoAddress(addr);
 
                     setAddress(formatted);
                 } else {
@@ -48,13 +103,12 @@ export default function useLocation() {
                 }
             } catch (geoErr) {
                 try {
-                    const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${current.coords.latitude}&lon=${current.coords.longitude}`, {
+                    const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&addressdetails=1&lat=${current.coords.latitude}&lon=${current.coords.longitude}`, {
                         headers: { "User-Agent": "TripGuard/1.0" }
                     });
                     const data = await res.json();
                     if (data && data.display_name) {
-                        const parts = data.display_name.split(",").slice(0, 4).join(",");
-                        setAddress(parts);
+                        setAddress(formatNominatimAddress(data) || formatDisplayName(data.display_name));
                     } else {
                         setAddress(`${current.coords.latitude.toFixed(4)}, ${current.coords.longitude.toFixed(4)}`);
                     }
@@ -98,18 +152,13 @@ export default function useLocation() {
             (newLocation) => {
                 setLocation(newLocation.coords);
 
-                // Silent geocode update for moving address
                 Location.reverseGeocodeAsync({
                     latitude: newLocation.coords.latitude,
                     longitude: newLocation.coords.longitude
                 }).then(addressResult => {
                     if (addressResult && addressResult.length > 0) {
                         const addr = addressResult[0];
-                        const formatted = [addr.name, addr.street, addr.subregion, addr.city, addr.region, addr.country]
-                            .filter(Boolean)
-                            .filter(part => !part.includes('+') && !part.match(/^[A-Z0-9]{4,5}\+[A-Z0-9]{2,3}/))
-                            .filter((v, i, a) => a.indexOf(v) === i)
-                            .join(", ");
+                        const formatted = formatExpoAddress(addr);
                         setAddress(formatted);
                     }
                 }).catch(() => { });

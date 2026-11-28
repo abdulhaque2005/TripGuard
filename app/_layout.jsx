@@ -44,12 +44,12 @@ function RouteGuard() {
             hasRedirected.current = false;
             router.replace("/(tabs)");
         } else {
-            // Reset flag when in correct group
+
             hasRedirected.current = false;
         }
     }, [isSignedIn, isLoaded, segments]);
 
-    // Show loading spinner while Clerk initializes — prevents bypass of login
+
     if (!isLoaded) {
         return (
             <View style={{ flex: 1, backgroundColor: colors.bg, alignItems: "center", justifyContent: "center" }}>
@@ -79,6 +79,8 @@ function RouteGuard() {
     );
 }
 
+
+
 export default function RootLayout() {
     const [fontsLoaded, fontError] = useFonts({
         GreatVibes_400Regular,
@@ -91,7 +93,6 @@ export default function RootLayout() {
         }
     }, [fontsLoaded, fontError]);
 
-    // Wake up Render backend on app start (free tier sleeps)
     useEffect(() => {
         wakeUpBackend();
     }, []);

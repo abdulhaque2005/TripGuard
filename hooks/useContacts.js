@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import * as Contacts from "expo-contacts";
+import * as Contacts from "expo-contacts/legacy";
 import { Alert, Linking } from "react-native";
 
 export default function useContacts() {
@@ -10,13 +10,58 @@ export default function useContacts() {
 
     useEffect(() => {
         (async () => {
-            const { status } = await Contacts.getPermissionsAsync();
-            if (status === "granted") {
-                setPermission({ granted: true });
-                getContacts();
+            try {
+                const { status } = await Contacts.getPermissionsAsync();
+                if (status === "granted") {
+                    setPermission({ granted: true });
+                    loadContactsDirectly();
+                }
+            } catch (err) {
+                console.warn("[Contacts] Initial permission check:", err?.message);
             }
         })();
     }, []);
+
+    const loadContactsDirectly = async () => {
+        setLoading(true);
+        setError(null);
+        try {
+            const { data } = await Contacts.getContactsAsync({
+                fields: [
+                    Contacts.Fields.PhoneNumbers,
+                    Contacts.Fields.Name,
+                    Contacts.Fields.FirstName,
+                    Contacts.Fields.LastName,
+                    Contacts.Fields.Emails,
+                ],
+            });
+
+            if (Array.isArray(data) && data.length > 0) {
+                const formatted = data
+                    .filter((c) => c.phoneNumbers && c.phoneNumbers.length > 0 && c.phoneNumbers[0]?.number)
+                    .map((c) => {
+                        const displayName =
+                            c.name ||
+                            [c.firstName, c.lastName].filter(Boolean).join(" ").trim() ||
+                            c.phoneNumbers[0].number;
+                        return {
+                            id: c.id,
+                            name: displayName,
+                            phone: c.phoneNumbers[0].number,
+                            email: c.emails && c.emails.length > 0 ? c.emails[0].email : "",
+                        };
+                    });
+                setContacts(formatted);
+            } else {
+                setContacts([]);
+            }
+        } catch (err) {
+            console.error("[Contacts] Failed to fetch contacts:", err);
+            setError(err.message || "Could not load contacts");
+        } finally {
+            setLoading(false);
+        }
+    };
 
     const getContacts = async () => {
         setLoading(true);
@@ -29,7 +74,7 @@ export default function useContacts() {
                 setLoading(false);
                 Alert.alert(
                     "Permission Required",
-                    "Please enable Contacts permission from your phone's settings to import emergency contacts.",
+                    "Please enable Contacts permission in your phone's app settings to select emergency contacts.",
                     [
                         { text: "Cancel", style: "cancel" },
                         { text: "Open Settings", onPress: () => Linking.openSettings() }
@@ -39,26 +84,18 @@ export default function useContacts() {
             }
 
             setPermission({ granted: true });
-
-            const { data } = await Contacts.getContactsAsync({
-                fields: [Contacts.Fields.PhoneNumbers, Contacts.Fields.Name, Contacts.Fields.Emails],
-            });
-
-            if (data.length > 0) {
-                const formatted = data
-                    .filter((c) => c.name && c.phoneNumbers && c.phoneNumbers.length > 0)
-                    .map((c) => ({
-                        id: c.id,
-                        name: c.name,
-                        phone: c.phoneNumbers[0].number,
-                        email: c.emails && c.emails.length > 0 ? c.emails[0].email : ""
-                    }));
-                setContacts(formatted);
-            }
+            await loadContactsDirectly();
         } catch (err) {
-            console.error("Contacts Error:", err);
+            console.error("[Contacts] Request Error:", err);
             setError("Could not load contacts");
-            Alert.alert("Error", "Could not load contacts from this device. Please try again.");
+            Alert.alert(
+                "Contacts Access",
+                "Unable to load contacts. Please verify that Contacts permission is enabled for TripGuard in device settings.",
+                [
+                    { text: "Cancel", style: "cancel" },
+                    { text: "Open Settings", onPress: () => Linking.openSettings() }
+                ]
+            );
         } finally {
             setLoading(false);
         }

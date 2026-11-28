@@ -5,8 +5,8 @@ export default function AuthLayout() {
         <Stack screenOptions={{
             headerShown: false,
             animation: "fade",
-            gestureEnabled: false,        // No swipe back
-            headerBackVisible: false,     // No back button
+            gestureEnabled: false,
+            headerBackVisible: false,
         }}>
             <Stack.Screen
                 name="login"

@@ -155,7 +155,12 @@ export default function ContactsScreen() {
     return (
         <SafeAreaView style={[styles.safe, { backgroundColor: colors.bg }]}>
             <View style={styles.topRow}>
-                <Text style={[styles.pageTitle, { color: colors.text }]}>Phonebook</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                    <Pressable onPress={() => router.back()} style={{ padding: 6, marginRight: 6 }}>
+                        <Ionicons name="arrow-back" size={24} color={colors.text} />
+                    </Pressable>
+                    <Text style={[styles.pageTitle, { color: colors.text }]}>Phonebook</Text>
+                </View>
                 <View style={[styles.badge, { backgroundColor: colors.danger + "20" }]}>
                     <Text style={[styles.badgeText, { color: colors.danger }]}>
                         {emergencyContacts.length} Emergency Guard

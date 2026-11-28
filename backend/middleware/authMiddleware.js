@@ -1,7 +1,12 @@
+const jwt = require("jsonwebtoken");
 const { verifyToken, createClerkClient } = require("@clerk/express");
 const User = require("../models/User");
 
-const clerk = createClerkClient({ secretKey: process.env.CLERK_SECRET_KEY });
+const JWT_SECRET = process.env.JWT_SECRET || "tripguard_super_secret_key_2026";
+let clerk = null;
+if (process.env.CLERK_SECRET_KEY) {
+    clerk = createClerkClient({ secretKey: process.env.CLERK_SECRET_KEY });
+}
 
 const protect = async (req, res, next) => {
     let token;
@@ -11,24 +16,63 @@ const protect = async (req, res, next) => {
     }
 
     if (!token) {
-        return res.status(401).json({ message: "Not authorized, no token" });
+        return res.status(401).json({ message: "Not authorized, no token provided" });
     }
 
+    // 1. First, check if it's our custom manual JWT token
     try {
+        const decoded = jwt.verify(token, JWT_SECRET);
+        if (decoded && (decoded.userId || decoded.clerkId)) {
+            const query = decoded.userId
+                ? { _id: decoded.userId }
+                : { clerkId: decoded.clerkId };
+
+            const dbUser = await User.findOne(query);
+            if (dbUser) {
+                req.user = {
+                    _id: dbUser.clerkId || dbUser._id.toString(),
+                    mongoId: dbUser._id,
+                    clerkId: dbUser.clerkId || dbUser._id.toString(),
+                    name: dbUser.name,
+                    email: dbUser.email,
+                    avatar: dbUser.avatar,
+                    uniqueCode: dbUser.uniqueCode,
+                };
+                return next();
+            }
+        }
+    } catch (jwtErr) {
+        // Not a valid custom JWT token; fall through to Clerk verification
+    }
+
+    // 2. Fall back to Clerk verification (for Google OAuth via Clerk)
+    try {
+        if (!process.env.CLERK_SECRET_KEY) {
+            return res.status(401).json({ message: "Not authorized, invalid token" });
+        }
+
         const payload = await verifyToken(token, {
             secretKey: process.env.CLERK_SECRET_KEY,
         });
 
-        const userId = payload.sub;
-
+        const userId = payload?.sub;
         if (!userId) {
             return res.status(401).json({ message: "Not authorized, invalid token" });
         }
 
-        const clerkUser = await clerk.users.getUser(userId);
+        let clerkUser = null;
+        if (clerk) {
+            try {
+                clerkUser = await clerk.users.getUser(userId);
+            } catch (err) {
+                console.error("Clerk fetch user error:", err.message);
+            }
+        }
 
-        const name = `${clerkUser.firstName || ""} ${clerkUser.lastName || ""}`.trim() || "User";
-        const email = clerkUser.emailAddresses?.[0]?.emailAddress || `${userId}@tripguard.app`;
+        const name = clerkUser
+            ? `${clerkUser.firstName || ""} ${clerkUser.lastName || ""}`.trim() || "User"
+            : "User";
+        const email = clerkUser?.emailAddresses?.[0]?.emailAddress || `${userId}@tripguard.app`;
 
         let dbUser = await User.findOne({ clerkId: userId });
         if (!dbUser) {
@@ -37,12 +81,10 @@ const protect = async (req, res, next) => {
                     clerkId: userId,
                     name,
                     email,
-                    avatar: clerkUser.imageUrl || "",
-                    uniqueCode: Math.random().toString(36).substring(2, 10).toUpperCase()
+                    avatar: clerkUser?.imageUrl || "",
+                    uniqueCode: Math.random().toString(36).substring(2, 10).toUpperCase(),
                 });
             } catch (createErr) {
-                console.error("User creation failed:", createErr);
-                // Attempt to fallback if email already exists
                 dbUser = await User.findOne({ email });
                 if (dbUser) {
                     dbUser.clerkId = userId;
@@ -69,9 +111,9 @@ const protect = async (req, res, next) => {
             uniqueCode: dbUser.uniqueCode,
         };
 
-        next();
-    } catch (error) {
-        console.error("Auth middleware error:", error.message);
+        return next();
+    } catch (clerkErr) {
+        console.error("Auth middleware error:", clerkErr.message);
         return res.status(401).json({ message: "Not authorized, invalid token" });
     }
 };

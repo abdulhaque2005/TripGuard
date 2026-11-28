@@ -2,20 +2,30 @@ import { Pressable, Text, ActivityIndicator, StyleSheet, View } from "react-nati
 import { LinearGradient } from "expo-linear-gradient";
 import { useTheme } from "../context/ThemeContext";
 
-export default function PrimaryButton({ title, onPress, loading, variant = "primary", style, danger, icon }) {
+export default function PrimaryButton({
+    title,
+    onPress,
+    loading,
+    disabled,
+    variant = "primary",
+    style,
+    danger,
+    icon,
+}) {
     const { colors, isDark } = useTheme();
+    const isDisabled = loading || disabled;
 
     if (variant === "outline") {
         return (
             <Pressable
                 onPress={onPress}
-                disabled={loading}
+                disabled={isDisabled}
                 style={({ pressed }) => [
                     styles.buttonOutline,
                     {
                         borderColor: colors.border,
                         backgroundColor: isDark ? colors.card : "#FFF",
-                        opacity: pressed || loading ? 0.7 : 1,
+                        opacity: pressed ? 0.7 : isDisabled ? 0.6 : 1,
                         shadowColor: isDark ? "transparent" : "#000",
                         elevation: isDark ? 0 : 2,
                     },
@@ -37,11 +47,15 @@ export default function PrimaryButton({ title, onPress, loading, variant = "prim
     let gradColors = danger ? ["#DC2626", "#991B1B"] : ["#FF6B6B", "#EF4444"];
 
     return (
-        <Pressable onPress={onPress} disabled={loading} style={({ pressed }) => [
-            styles.buttonContainer,
-            { opacity: pressed || loading ? 0.8 : 1 },
-            style
-        ]}>
+        <Pressable
+            onPress={onPress}
+            disabled={isDisabled}
+            style={({ pressed }) => [
+                styles.buttonContainer,
+                { opacity: pressed ? 0.8 : isDisabled ? 0.6 : 1 },
+                style,
+            ]}
+        >
             <LinearGradient
                 colors={gradColors}
                 start={{ x: 0, y: 0 }}
@@ -99,7 +113,8 @@ const styles = StyleSheet.create({
         letterSpacing: 0.5,
     },
     textOutline: {
-        fontSize: 15,
+        fontSize: 16,
         fontWeight: "600",
+        letterSpacing: 0.3,
     },
 });

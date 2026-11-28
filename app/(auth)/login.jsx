@@ -4,11 +4,11 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router, Link } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "../../context/ThemeContext";
-import { useSignIn } from "@clerk/expo";
+import { useSignIn } from "@clerk/expo/legacy";
 import { LinearGradient } from "expo-linear-gradient";
 import * as WebBrowser from "expo-web-browser";
 import * as Linking from "expo-linking";
-import { useSSO } from "@clerk/expo";
+import { useAuth, useSSO } from "@clerk/expo";
 import * as yup from "yup";
 import Input from "../../components/Input";
 import PrimaryButton from "../../components/PrimaryButton";
@@ -35,7 +35,9 @@ export default function Login() {
     useWarmUpBrowser();
     const insets = useSafeAreaInsets();
     const { colors, isDark } = useTheme();
-    const { signIn, setActive, isLoaded } = useSignIn();
+    const { signIn, setActive, isLoaded: signInLoaded } = useSignIn();
+    const { isLoaded: authLoaded } = useAuth();
+    const isLoaded = signInLoaded ?? authLoaded ?? true;
     const { startSSOFlow } = useSSO();
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
@@ -62,22 +64,43 @@ export default function Login() {
             return;
         }
 
-        if (!isLoaded || !signIn) {
-            setErrorMsg("Authentication service is loading... Please wait a moment and try again.");
+        if (!signIn) {
+            setErrorMsg("Authentication service is initializing. Please wait 2 seconds and tap Login again.");
             return;
         }
 
         setLoading(true);
         try {
+            console.log("[Auth Login] Attempting signIn for:", email.trim());
             const result = await signIn.create({
                 identifier: email.trim(),
                 password,
             });
 
+            console.log("[Auth Login] Result status:", result.status);
+
             if (result.status === "complete") {
                 await setActive({ session: result.createdSessionId });
                 router.replace("/(tabs)");
                 return;
+            } else if (result.status === "needs_first_factor") {
+                // If Clerk expects explicit password first factor attempt
+                const passFactor = result.supportedFirstFactors?.find(f => f.strategy === "password");
+                if (passFactor) {
+                    const factorResult = await signIn.attemptFirstFactor({
+                        strategy: "password",
+                        password,
+                    });
+                    if (factorResult.status === "complete") {
+                        await setActive({ session: factorResult.createdSessionId });
+                        router.replace("/(tabs)");
+                        return;
+                    }
+                }
+                const factors = result.supportedFirstFactors?.map((f) => f.strategy).join(", ") || "verification";
+                const msg = `Login incomplete (Status: ${result.status}). Pending: ${factors}.`;
+                setErrorMsg(msg);
+                Alert.alert("Login Incomplete", msg);
             } else {
                 const factors = result.supportedFirstFactors?.map((f) => f.strategy).join(", ") || "verification";
                 console.log("Login incomplete status:", result.status, "Factors:", factors);
@@ -87,30 +110,35 @@ export default function Login() {
             }
         } catch (err) {
             console.error("Login Error:", err);
-            const clerkCode = err.errors?.[0]?.code;
-            if (clerkCode === "form_identifier_not_found") {
-                const msg = "No account found with this email address. Please tap 'Create Account' below to register first.";
-                setErrorMsg(msg);
-                Alert.alert("Account Not Found", msg);
-                return;
-            }
+            const firstError = err.errors?.[0];
+            const clerkCode = firstError?.code;
+
+            let userFriendlyMsg = "";
+
             if (clerkCode === "form_password_incorrect") {
-                const msg = "Incorrect password. Please re-check your password and try again.";
-                setErrorMsg(msg);
-                Alert.alert("Incorrect Password", msg);
+                userFriendlyMsg = "Incorrect password. Please verify and try again.";
+                setFieldErrors(prev => ({ ...prev, password: "Wrong password" }));
+            } else if (clerkCode === "form_identifier_not_found") {
+                userFriendlyMsg = "No account found with this email. Please check your spelling or register below.";
+                setFieldErrors(prev => ({ ...prev, email: "Account not found" }));
+            } else if (clerkCode === "form_identifier_invalid" || clerkCode === "form_param_format_invalid") {
+                userFriendlyMsg = "Please enter a valid email address.";
+                setFieldErrors(prev => ({ ...prev, email: "Invalid format" }));
+            } else if (clerkCode === "too_many_attempts") {
+                userFriendlyMsg = "Too many failed attempts. For your security, please wait a minute before trying again.";
+            } else if (clerkCode === "session_exists") {
+                router.replace("/(tabs)");
                 return;
+            } else {
+                const raw = firstError?.longMessage || firstError?.message || err.message || "";
+                if (raw.toLowerCase().includes("network")) {
+                    userFriendlyMsg = "Connection error. Please check your internet connection.";
+                } else {
+                    userFriendlyMsg = raw || "Invalid email or password. Please try again.";
+                }
             }
 
-            const detailedErrors = err.errors
-                ?.map((e) => e.longMessage || e.message)
-                ?.filter(Boolean)
-                ?.join(". ");
-            const errorMessage =
-                detailedErrors ||
-                err.message ||
-                "Invalid email or password. Please check your credentials and try again.";
-            setErrorMsg(errorMessage);
-            Alert.alert("Login Failed", errorMessage);
+            setErrorMsg(userFriendlyMsg);
         } finally {
             setLoading(false);
         }
@@ -173,7 +201,11 @@ export default function Login() {
                             <Input
                                 icon="mail-outline"
                                 value={email}
-                                onChangeText={(v) => { setEmail(v); setFieldErrors(prev => ({ ...prev, email: "" })); }}
+                                onChangeText={(v) => {
+                                    setEmail(v);
+                                    if (errorMsg) setErrorMsg("");
+                                    setFieldErrors(prev => ({ ...prev, email: "" }));
+                                }}
                                 placeholder="Email address"
                                 keyboardType="email-address"
                                 autoCapitalize="none"
@@ -182,7 +214,11 @@ export default function Login() {
                             <Input
                                 icon="lock-closed-outline"
                                 value={password}
-                                onChangeText={(v) => { setPassword(v); setFieldErrors(prev => ({ ...prev, password: "" })); }}
+                                onChangeText={(v) => {
+                                    setPassword(v);
+                                    if (errorMsg) setErrorMsg("");
+                                    setFieldErrors(prev => ({ ...prev, password: "" }));
+                                }}
                                 placeholder="Password"
                                 secureTextEntry
                                 error={fieldErrors.password}
@@ -204,18 +240,20 @@ export default function Login() {
                         </View>
 
                         {errorMsg ? (
-                            <View style={styles.errorBanner}>
-                                <Ionicons name="alert-circle" size={20} color="#EF4444" style={{ marginTop: 1 }} />
+                            <Pressable onPress={() => setErrorMsg("")} style={styles.errorBanner}>
+                                <Ionicons name="alert-circle" size={20} color="#EF4444" />
                                 <Text style={styles.errorBannerText}>
                                     {errorMsg}
                                 </Text>
-                            </View>
+                                <Ionicons name="close" size={16} color="#EF4444" style={{ opacity: 0.7 }} />
+                            </Pressable>
                         ) : null}
 
                         <PrimaryButton
                             title="Login"
                             onPress={handleLogin}
                             loading={loading}
+                            disabled={loading}
                             style={{ marginTop: errorMsg ? 10 : 24, paddingVertical: 16 }}
                         />
 
@@ -346,20 +384,20 @@ const styles = StyleSheet.create({
     },
     errorBanner: {
         flexDirection: "row",
-        alignItems: "flex-start",
-        backgroundColor: "rgba(239, 68, 68, 0.12)",
-        borderColor: "rgba(239, 68, 68, 0.35)",
+        alignItems: "center",
+        backgroundColor: "rgba(239, 68, 68, 0.08)",
+        borderColor: "rgba(239, 68, 68, 0.3)",
         borderWidth: 1,
-        borderRadius: 12,
-        paddingHorizontal: 14,
+        borderRadius: 14,
+        paddingHorizontal: 16,
         paddingVertical: 12,
-        marginTop: 10,
-        marginBottom: 6,
+        marginTop: 14,
+        marginBottom: 4,
         gap: 10,
     },
     errorBannerText: {
         color: "#EF4444",
-        fontSize: 13,
+        fontSize: 13.5,
         fontWeight: "600",
         flex: 1,
         lineHeight: 18,

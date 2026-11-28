@@ -10,7 +10,7 @@ import PrimaryButton from "../components/PrimaryButton";
 
 export default function Settings() {
     const { colors, isDark } = useTheme();
-    const { user } = useAuth();
+    const { user, updateUser } = useAuth();
     const [form, setForm] = useState({
         name: user?.name || "",
         email: user?.email || "",
@@ -23,6 +23,12 @@ export default function Settings() {
     const [isAddingContact, setIsAddingContact] = useState(false);
     const [newContact, setNewContact] = useState({ name: "", phone: "", email: "" });
     const [savingContact, setSavingContact] = useState(false);
+
+    useEffect(() => {
+        if (user?.name && !form.name) {
+            setForm((prev) => ({ ...prev, name: user.name, email: user.email || prev.email }));
+        }
+    }, [user?.name, user?.email]);
 
     useEffect(() => {
         const fetchContacts = async () => {
@@ -55,12 +61,28 @@ export default function Settings() {
     };
 
     const handleSave = async () => {
+        const trimmedName = form.name.trim();
+        if (!trimmedName) {
+            Alert.alert("Validation Error", "Full Name cannot be empty.");
+            return;
+        }
+
         setLoading(true);
-        setTimeout(() => {
+        try {
+            if (updateUser) {
+                await updateUser({ name: trimmedName });
+            }
+            Alert.alert("Success", "Settings updated successfully!", [
+                {
+                    text: "OK",
+                    onPress: () => router.back(),
+                },
+            ]);
+        } catch (err) {
+            Alert.alert("Error", err?.message || "Could not save settings. Please try again.");
+        } finally {
             setLoading(false);
-            Alert.alert("Success", "Settings updated successfully!");
-            router.back();
-        }, 1500);
+        }
     };
 
     return (

@@ -7,11 +7,11 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router, Link } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "../../context/ThemeContext";
-import { useSignUp } from "@clerk/expo";
+import { useSignUp } from "@clerk/expo/legacy";
 import { LinearGradient } from "expo-linear-gradient";
 import * as WebBrowser from "expo-web-browser";
 import * as Linking from "expo-linking";
-import { useSSO } from "@clerk/expo";
+import { useAuth, useSSO } from "@clerk/expo";
 import * as yup from "yup";
 import Input from "../../components/Input";
 import PrimaryButton from "../../components/PrimaryButton";
@@ -39,7 +39,9 @@ export default function Register() {
     useWarmUpBrowser();
     const insets = useSafeAreaInsets();
     const { colors, isDark } = useTheme();
-    const { signUp, setActive, isLoaded } = useSignUp();
+    const { signUp, setActive, isLoaded: signUpLoaded } = useSignUp();
+    const { isLoaded: authLoaded } = useAuth();
+    const isLoaded = signUpLoaded ?? authLoaded ?? true;
     const { startSSOFlow } = useSSO();
 
     const [name, setName] = useState("");
@@ -73,8 +75,8 @@ export default function Register() {
             return;
         }
 
-        if (!isLoaded || !signUp) {
-            setErrorMsg("Authentication service is loading... Please wait a moment and try again.");
+        if (!signUp) {
+            setErrorMsg("Authentication service is initializing. Please wait 2 seconds and tap Create Account again.");
             return;
         }
 
@@ -123,30 +125,32 @@ export default function Register() {
         } catch (err) {
             console.error("Register Error:", JSON.stringify(err, null, 2));
 
-            // Map Clerk error codes to user-friendly messages
-            const clerkCode = err.errors?.[0]?.code;
+            const firstError = err.errors?.[0];
+            const clerkCode = firstError?.code;
+
             if (clerkCode === "form_identifier_exists") {
-                setErrorMsg("This email is already registered. Please log in instead, or use a different email address.");
+                setErrorMsg("This email is already registered. Please log in instead.");
+                setFieldErrors(prev => ({ ...prev, email: "Already registered" }));
                 return;
             }
             if (clerkCode === "form_password_pwned") {
-                setErrorMsg("This password has appeared in a data breach. Please choose a stronger, unique password.");
+                setErrorMsg("This password is too common. Please choose a stronger, unique password.");
+                setFieldErrors(prev => ({ ...prev, password: "Too common" }));
                 return;
             }
             if (clerkCode === "form_password_length_too_short") {
-                setErrorMsg("Password is too short. Clerk requires at least 8 characters.");
+                setErrorMsg("Password is too short. Please use at least 8 characters.");
+                setFieldErrors(prev => ({ ...prev, password: "Min. 8 characters" }));
+                return;
+            }
+            if (clerkCode === "form_param_format_invalid") {
+                setErrorMsg("Please enter a valid email address.");
+                setFieldErrors(prev => ({ ...prev, email: "Invalid format" }));
                 return;
             }
 
-            const detailedErrors = err.errors
-                ?.map((e) => e.longMessage || e.message)
-                ?.filter(Boolean)
-                ?.join(". ");
-            setErrorMsg(
-                detailedErrors ||
-                err.message ||
-                "Something went wrong during sign-up. Please try again."
-            );
+            const cleanMsg = firstError?.longMessage || firstError?.message || err.message || "Could not complete registration. Please try again.";
+            setErrorMsg(cleanMsg);
 
         } finally {
             setLoading(false);
@@ -364,7 +368,11 @@ export default function Register() {
                             <Input
                                 icon="person-outline"
                                 value={name}
-                                onChangeText={(v) => { setName(v); setFieldErrors(prev => ({ ...prev, name: "" })); }}
+                                onChangeText={(v) => {
+                                    setName(v);
+                                    if (errorMsg) setErrorMsg("");
+                                    setFieldErrors(prev => ({ ...prev, name: "" }));
+                                }}
                                 placeholder="Full Name"
                                 autoCapitalize="words"
                                 error={fieldErrors.name}
@@ -372,7 +380,11 @@ export default function Register() {
                             <Input
                                 icon="mail-outline"
                                 value={email}
-                                onChangeText={(v) => { setEmail(v); setFieldErrors(prev => ({ ...prev, email: "" })); }}
+                                onChangeText={(v) => {
+                                    setEmail(v);
+                                    if (errorMsg) setErrorMsg("");
+                                    setFieldErrors(prev => ({ ...prev, email: "" }));
+                                }}
                                 placeholder="Email address"
                                 keyboardType="email-address"
                                 autoCapitalize="none"
@@ -381,7 +393,11 @@ export default function Register() {
                             <Input
                                 icon="lock-closed-outline"
                                 value={password}
-                                onChangeText={(v) => { setPassword(v); setFieldErrors(prev => ({ ...prev, password: "" })); }}
+                                onChangeText={(v) => {
+                                    setPassword(v);
+                                    if (errorMsg) setErrorMsg("");
+                                    setFieldErrors(prev => ({ ...prev, password: "" }));
+                                }}
                                 placeholder="Password (min. 8 characters)"
                                 secureTextEntry
                                 error={fieldErrors.password}
@@ -389,18 +405,20 @@ export default function Register() {
                         </View>
 
                         {errorMsg ? (
-                            <View style={styles.errorBanner}>
-                                <Ionicons name="alert-circle" size={20} color="#EF4444" style={{ marginTop: 1 }} />
+                            <Pressable onPress={() => setErrorMsg("")} style={styles.errorBanner}>
+                                <Ionicons name="alert-circle" size={20} color="#EF4444" />
                                 <Text style={styles.errorBannerText}>
                                     {errorMsg}
                                 </Text>
-                            </View>
+                                <Ionicons name="close" size={16} color="#EF4444" style={{ opacity: 0.7 }} />
+                            </Pressable>
                         ) : null}
 
                         <PrimaryButton
                             title="Create Account"
                             onPress={handleRegister}
                             loading={loading}
+                            disabled={loading}
                             style={{ marginTop: errorMsg ? 5 : 12 }}
                         />
 
@@ -510,20 +528,20 @@ const styles = StyleSheet.create({
     },
     errorBanner: {
         flexDirection: "row",
-        alignItems: "flex-start",
-        backgroundColor: "rgba(239, 68, 68, 0.12)",
-        borderColor: "rgba(239, 68, 68, 0.35)",
+        alignItems: "center",
+        backgroundColor: "rgba(239, 68, 68, 0.08)",
+        borderColor: "rgba(239, 68, 68, 0.3)",
         borderWidth: 1,
-        borderRadius: 12,
-        paddingHorizontal: 14,
+        borderRadius: 14,
+        paddingHorizontal: 16,
         paddingVertical: 12,
-        marginTop: 10,
-        marginBottom: 6,
+        marginTop: 14,
+        marginBottom: 4,
         gap: 10,
     },
     errorBannerText: {
         color: "#EF4444",
-        fontSize: 13,
+        fontSize: 13.5,
         fontWeight: "600",
         flex: 1,
         lineHeight: 18,
