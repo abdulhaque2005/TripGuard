@@ -13,12 +13,14 @@
                 "buildType": "apk"
             },
             "env": {
-                "EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY": "pk_test_dXByaWdodC1tdXNrcmF0LTc1NjMuY2xlcmsuYWNjb3VudHMuZGV2JA"
+                "EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY": "pk_test_dXByaWdodC1tdXNrcmF0LTc1NjMuY2xlcmsuYWNjb3VudHMuZGV2JA",
+                "EXPO_PUBLIC_API_URL": "https://tripguard-backend-ss6y.onrender.com"
             }
         },
         "production": {
             "env": {
-                "EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY": "pk_test_dXByaWdodC1tdXNrcmF0LTc1NjMuY2xlcmsuYWNjb3VudHMuZGV2JA"
+                "EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY": "pk_test_dXByaWdodC1tdXNrcmF0LTc1NjMuY2xlcmsuYWNjb3VudHMuZGV2JA",
+                "EXPO_PUBLIC_API_URL": "https://tripguard-backend-ss6y.onrender.com"
             }
         }
     },

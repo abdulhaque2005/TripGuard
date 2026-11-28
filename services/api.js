@@ -11,7 +11,10 @@ const getHostIp = () => {
 };
 
 const DEV_IP = getHostIp();
-export const BASE_DOMAIN = process.env.EXPO_PUBLIC_API_URL || `http://${DEV_IP}:5001`;
+const DEFAULT_API_URL = __DEV__
+    ? `http://${DEV_IP}:5001`
+    : "https://tripguard-backend-ss6y.onrender.com";
+export const BASE_DOMAIN = process.env.EXPO_PUBLIC_API_URL || DEFAULT_API_URL;
 export const API_BASE_URL = `${BASE_DOMAIN}/api`;
 
 const api = axios.create({
